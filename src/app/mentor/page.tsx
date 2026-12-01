@@ -1,99 +1,385 @@
 "use client";
 
-import React from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { DoubleBezelContainer } from '@/components/ui/DoubleBezelContainer';
-import { IslandButton } from '@/components/ui/IslandButton';
-import { Logo } from '@/components/ui/Logo';
-import { cn } from '@/lib/utils';
-import { Send, Sparkles, GraduationCap } from 'lucide-react';
-import { PageTransition } from '@/components/ui/PageTransition';
+import React, { Suspense, useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useSearchParams } from "next/navigation";
+import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
+import { Logo } from "@/components/ui/Logo";
+import { cn } from "@/lib/utils";
+import {
+  Send,
+  Sparkles,
+  Copy,
+  Check,
+  RotateCcw,
+  Lightbulb,
+} from "lucide-react";
+import { PageTransition } from "@/components/ui/PageTransition";
+import { useToast } from "@/components/ui/ToastProvider";
+import { EASE_FLUID, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 
-const messages = [
+interface MentorStep {
+  t: string;
+  c: string;
+}
+
+interface ChatMessage {
+  id: string;
+  role: "mentor" | "user";
+  content: string;
+  formula?: string;
+  steps?: MentorStep[];
+  suggestions?: string[];
+  timestamp: string;
+}
+
+const subjects = [
+  "Algèbre",
+  "Analyse",
+  "Algorithmique",
+  "Physique",
+  "Philosophie",
+] as const;
+
+type Subject = (typeof subjects)[number];
+
+const initialMessages: ChatMessage[] = [
   {
-    id: 1,
-    role: 'mentor',
-    content: "Bonjour ! J'ai analysé votre progression. Souhaitez-vous aborder le procédé d'orthonormalisation de Gram-Schmidt ?",
-    suggestions: ["Approfondir", "Exercice", "Sujet d'examen"]
-  },
-  {
-    id: 2,
-    role: 'user',
-    content: "Oui, je veux bien une démonstration étape par étape."
-  },
-  {
-    id: 3,
-    role: 'mentor',
-    content: "C'est parti. Voici la structure pour transformer une base (v1, v2, v3) :",
-    steps: [
-      { t: "Étape 1", c: "Posez u1 = v1 / ||v1||." },
-      { t: "Étape 2", c: "w2 = v2 - (v2·u1)u1. Puis u2 = w2 / ||w2||." }
+    id: "m-1",
+    role: "mentor",
+    content:
+      "Bonjour ! Je suis prêt à vous accompagner. Sur quelle notion souhaitez-vous travailler aujourd’hui ?",
+    suggestions: [
+      "Procédé de Gram-Schmidt",
+      "Convergence d’une suite",
+      "Complexité d’un graphe",
     ],
-    suggestions: ["Exemple chiffré", "Passer à l'exercice"]
-  }
+    timestamp: "Maintenant",
+  },
 ];
 
-export default function MentorPage() {
+function buildMentorReply(
+  prompt: string,
+  subject: Subject,
+  socraticMode: boolean
+): Omit<ChatMessage, "id" | "timestamp"> {
+  const lower = prompt.toLowerCase();
+
+  if (lower.includes("exemple") || lower.includes("chiffr")) {
+    return {
+      role: "mentor",
+      content: socraticMode
+        ? "Prenons v₁ = (1, 1, 0) et v₂ = (1, 0, 1) dans ℝ³. Avant de poser w₂, quelle est la norme euclidienne ‖v₁‖ ?"
+        : "Voici un exemple chiffré avec v₁ = (1, 1, 0) et v₂ = (1, 0, 1) muni du produit scalaire usuel :",
+      formula: "u₁ = (1/√2, 1/√2, 0)  ·  ⟨v₂, u₁⟩ = 1/√2  ·  w₂ = (1/2, -1/2, 1)",
+      steps: [
+        { t: "Étape 1 · Normalisation", c: "‖v₁‖ = √(1² + 1² + 0²) = √2, donc u₁ = v₁ / √2." },
+        { t: "Étape 2 · Projection", c: "w₂ = v₂ − ⟨v₂, u₁⟩u₁ = (1,0,1) − (1/2, 1/2, 0) = (1/2, -1/2, 1)." },
+        { t: "Étape 3 · Conclusion", c: "Vérifiez que ⟨w₂, u₁⟩ = 0, puis divisez w₂ par ‖w₂‖ = √(3/2)." },
+      ],
+      suggestions: ["Passer à l'exercice", "Vérifier l'orthogonalité", "Autre méthode"],
+    };
+  }
+
+  if (lower.includes("exercice") || lower.includes("sujet")) {
+    return {
+      role: "mentor",
+      content: `Voici un exercice type ${subject} (niveau partiel S3 UAC/EPAC) pour tester votre maîtrise :`,
+      formula:
+        subject === "Algorithmique"
+          ? "Soit G = (V, E) avec |V| = 6. Appliquez Dijkstra depuis S₀."
+          : "Soit E = ℝ₂[X] muni de ⟨P, Q⟩ = ∫₀¹ P(t)Q(t) dt. Orthonormalisez (1, X).",
+      steps: [
+        { t: "Consigne A", c: "Calculez le premier vecteur unitaire e₀ en justifiant la norme." },
+        { t: "Consigne B", c: "Déduisez e₁ orthogonal à e₀, puis écrivez votre réponse ici pour correction." },
+      ],
+      suggestions: ["Donner un indice", "Voir le corrigé complet", "Changer de matière"],
+    };
+  }
+
+  if (socraticMode) {
+    return {
+      role: "mentor",
+      content: `Bonne question sur « ${prompt} » (${subject}). Pour ancrer le raisonnement, procédons par questionnement guidé :`,
+      steps: [
+        {
+          t: "Question 1 · Hypothèses",
+          c: "Quelles sont les conditions initiales ou théorèmes du cours applicables ici ?",
+        },
+        {
+          t: "Question 2 · Première étape",
+          c: "Essayez d’écrire la première ligne de votre calcul, je vous valide immédiatement.",
+        },
+      ],
+      suggestions: ["Exemple chiffré", "Donner un indice", "Passer en explication directe"],
+    };
+  }
+
+  return {
+    role: "mentor",
+    content: `Voici une méthode claire et structurée en ${subject} pour aborder « ${prompt} » :`,
+    formula:
+      subject === "Physique"
+        ? "Δφ = (2π / λ) · δ   |   E(x, t) = E₀ cos(ωt − kx)"
+        : subject === "Algorithmique"
+          ? "T(n) = a·T(n/b) + f(n)  ⇒  Théorème Master"
+          : "u₁ = v₁ / ‖v₁‖  ·  wₖ = vₖ − ∑ ⟨vₖ, uᵢ⟩uᵢ",
+    steps: [
+      {
+        t: "Étape 1 · Poser le cadre",
+        c: "Identifiez l’espace de travail, les hypothèses de continuité ou de dimension finie.",
+      },
+      {
+        t: "Étape 2 · Appliquer le noyau",
+        c: "Déroulez la formule pivot en conservant une notation explicite à chaque ligne.",
+      },
+      {
+        t: "Étape 3 · Contrôle final",
+        c: "Vérifiez la cohérence des unités, des bornes ou des produits scalaires nuls.",
+      },
+    ],
+    suggestions: ["Exemple chiffré", "Passer à l'exercice", "Résumer en 3 points"],
+  };
+}
+
+function MentorWorkspace() {
+  const searchParams = useSearchParams();
+  const { toast } = useToast();
+  const [selectedSubject, setSelectedSubject] = useState<Subject>("Algèbre");
+  const [socraticMode, setSocraticMode] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [input, setInput] = useState("");
+  const [isTyping, setIsTyping] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const handledTopicRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: "smooth",
+    });
+  }, [messages, isTyping]);
+
+  const sendPrompt = (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || isTyping) return;
+
+    const nowLabel = new Intl.DateTimeFormat("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date());
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: text,
+      timestamp: nowLabel,
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
+    setIsTyping(true);
+
+    window.setTimeout(() => {
+      const replyData = buildMentorReply(text, selectedSubject, socraticMode);
+      const replyMsg: ChatMessage = {
+        id: `m-${Date.now()}`,
+        timestamp: nowLabel,
+        ...replyData,
+      };
+      setMessages((prev) => [...prev, replyMsg]);
+      setIsTyping(false);
+    }, 650);
+  };
+
+  useEffect(() => {
+    const topic = searchParams.get("topic");
+    if (topic && handledTopicRef.current !== topic) {
+      handledTopicRef.current = topic;
+      sendPrompt(`Explique-moi : ${topic}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  function handleCopy(msg: ChatMessage) {
+    const fullText = [
+      msg.content,
+      msg.formula ? `Formule: ${msg.formula}` : "",
+      ...(msg.steps?.map((s) => `${s.t}: ${s.c}`) ?? []),
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    navigator.clipboard?.writeText(fullText);
+    setCopiedId(msg.id);
+    toast({ title: "Réponse copiée dans le presse-papiers", tone: "success" });
+    window.setTimeout(() => setCopiedId(null), 1800);
+  }
+
+  function handleReset() {
+    setMessages(initialMessages);
+    setIsTyping(false);
+    toast({ title: "Nouvelle séance démarrée", tone: "info" });
+  }
+
+  function toggleSocratic() {
+    const next = !socraticMode;
+    setSocraticMode(next);
+    toast({
+      title: next ? "Mode Socratique activé" : "Mode Explication directe activé",
+      description: next
+        ? "Le mentor vous guidera par questions pour stimuler votre réflexion."
+        : "Le mentor fournira les démonstrations complètes étape par étape.",
+      tone: "info",
+    });
+  }
+
   return (
     <PageTransition>
-      <div className="max-w-4xl mx-auto flex flex-col h-[calc(100dvh-160px)] md:h-[calc(100vh-160px)]">
-        {/* Header - More compact on mobile */}
-        <header className="flex items-center justify-between mb-4 md:mb-8 px-2 md:px-0">
-          <div className="flex items-center gap-3 md:gap-4">
-            <div className="w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl shadow-ai-glow overflow-hidden">
-               <Logo size="sm" showText={false} />
+      <div className="mx-auto flex h-[calc(100dvh-118px)] max-w-4xl flex-col md:h-[calc(100dvh-132px)]">
+        {/* Header */}
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-base shadow-ai-glow ring-1 ring-secondary/20">
+              <Logo size="sm" showText={false} />
             </div>
             <div>
-              <h1 className="text-lg md:text-xl font-bold leading-tight">Mentor IA</h1>
-              <p className="text-[9px] md:text-[10px] font-bold text-secondary uppercase tracking-widest">Expert Académique</p>
+              <h1 className="font-poppins text-lg font-bold leading-tight text-petrol md:text-xl">
+                Mentor IA
+              </h1>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-secondary">
+                {socraticMode ? "Mode Socratique · Guidé" : "Expert Académique · Direct"}
+              </p>
             </div>
           </div>
-          <div className="px-3 py-1.5 rounded-full bg-surface-base border border-border-subtle text-[8px] md:text-[10px] font-bold uppercase tracking-widest text-petrol/40">
-            Session #42
+
+          <div className="flex items-center gap-2">
+            <span className="hidden rounded-full border border-border-subtle bg-surface-base px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-petrol/50 sm:inline-flex">
+              Mode Démo Interactive
+            </span>
+            <button
+              type="button"
+              onClick={handleReset}
+              title="Nouvelle session"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-base px-3 text-[11px] font-bold text-petrol/75 transition hover:border-primary/40 hover:text-primary"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Réinitialiser</span>
+            </button>
           </div>
         </header>
 
+        {/* Subject Pills */}
+        <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+          {subjects.map((subject) => {
+            const active = selectedSubject === subject;
+            return (
+              <button
+                key={subject}
+                type="button"
+                onClick={() => setSelectedSubject(subject)}
+                className={cn(
+                  "relative shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
+                  active ? "text-white" : "bg-surface-base text-petrol/65 hover:text-petrol"
+                )}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="mentorSubjectPill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-full bg-primary shadow-level-1"
+                  />
+                )}
+                <span className="relative z-10">{subject}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Chat Area */}
-        <DoubleBezelContainer className="flex-1 flex flex-col p-0 overflow-hidden bg-surface-canvas/30">
-          <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 md:space-y-8 scrollbar-hide">
+        <DoubleBezelContainer
+          outerClassName="flex-1 min-h-0 flex flex-col"
+          className="flex h-full flex-col bg-surface-canvas/35"
+        >
+          <div
+            ref={scrollRef}
+            className="flex-1 space-y-5 overflow-y-auto p-4 md:p-7 scrollbar-hide"
+          >
             <AnimatePresence initial={false}>
               {messages.map((msg) => (
                 <motion.div
                   key={msg.id}
-                  initial={{ opacity: 0, y: 10, scale: 0.98 }}
+                  initial={{ opacity: 0, y: 12, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.35, ease: EASE_FLUID }}
                   className={cn(
-                    "flex flex-col max-w-[90%] md:max-w-[85%]",
-                    msg.role === 'user' ? "ml-auto items-end" : "items-start"
+                    "flex flex-col max-w-[92%] md:max-w-[82%]",
+                    msg.role === "user" ? "ml-auto items-end" : "items-start"
                   )}
                 >
-                  <div className={cn(
-                    "p-4 md:p-5 text-sm md:text-base leading-relaxed shadow-sm",
-                    msg.role === 'user'
-                      ? "bg-primary text-white rounded-2xl rounded-tr-sm"
-                      : "bg-surface-base text-petrol rounded-2xl rounded-tl-sm border border-border-subtle"
-                  )}>
-                    {msg.content}
+                  <div
+                    className={cn(
+                      "group relative p-4 text-sm leading-relaxed shadow-level-1 md:p-5",
+                      msg.role === "user"
+                        ? "rounded-2xl rounded-tr-sm bg-primary text-white"
+                        : "rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base text-petrol"
+                    )}
+                  >
+                    <p>{msg.content}</p>
+
+                    {msg.formula && (
+                      <div className="mt-3 rounded-xl border border-primary/15 bg-primary/[0.06] px-3.5 py-2.5 font-mono text-xs font-medium text-primary">
+                        {msg.formula}
+                      </div>
+                    )}
 
                     {msg.steps && (
-                      <div className="mt-4 space-y-3 border-t border-border-subtle pt-3">
+                      <div className="mt-4 space-y-3 border-t border-border-subtle pt-3.5">
                         {msg.steps.map((s, idx) => (
                           <div key={idx} className="space-y-0.5">
-                            <p className="text-[9px] font-bold text-primary uppercase tracking-widest">{s.t}</p>
-                            <p className="text-xs font-medium text-petrol/70">{s.c}</p>
+                            <p className="text-[10px] font-bold uppercase tracking-widest text-secondary">
+                              {s.t}
+                            </p>
+                            <p className="text-xs leading-relaxed text-petrol/75">{s.c}</p>
                           </div>
                         ))}
+                      </div>
+                    )}
+
+                    {msg.role === "mentor" && (
+                      <div className="mt-3 flex items-center justify-between border-t border-border-subtle/60 pt-2.5 text-[10px] text-petrol/45">
+                        <span>{msg.timestamp}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(msg)}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold text-petrol/55 transition hover:bg-surface-canvas hover:text-primary"
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-primary" /> Copié
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" /> Copier
+                            </>
+                          )}
+                        </button>
                       </div>
                     )}
                   </div>
 
                   {msg.suggestions && (
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {msg.suggestions.map((s, i) => (
+                    <div className="mt-2.5 flex flex-wrap gap-2">
+                      {msg.suggestions.map((s) => (
                         <motion.button
-                          key={i}
-                          whileTap={{ scale: 0.95 }}
-                          className="px-3 py-1.5 rounded-full bg-secondary/5 border border-secondary/20 text-secondary text-[9px] font-bold uppercase tracking-widest"
+                          key={s}
+                          type="button"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.96 }}
+                          transition={SPRING_SNAPPY}
+                          onClick={() => sendPrompt(s)}
+                          className="rounded-full border border-secondary/25 bg-secondary/[0.07] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary transition hover:bg-secondary hover:text-white"
                         >
                           {s}
                         </motion.button>
@@ -102,29 +388,99 @@ export default function MentorPage() {
                   )}
                 </motion.div>
               ))}
+
+              {isTyping && (
+                <motion.div
+                  key="typing-indicator"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="flex max-w-[200px] items-center gap-2 rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base px-4 py-3 shadow-level-1"
+                >
+                  <span className="text-xs font-semibold text-petrol/60">Le mentor rédige</span>
+                  <span className="flex gap-1">
+                    {[0, 1, 2].map((dot) => (
+                      <motion.span
+                        key={dot}
+                        animate={{ y: [0, -4, 0] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 0.75,
+                          delay: dot * 0.14,
+                        }}
+                        className="h-1.5 w-1.5 rounded-full bg-secondary"
+                      />
+                    ))}
+                  </span>
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
 
-          {/* Input Area - Compact and fixed height */}
-          <div className="p-4 md:p-6 bg-surface-base border-t border-border-subtle">
-            <div className="relative flex items-center gap-3 md:gap-4">
-              <div className="flex-1 relative">
+          {/* Input Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendPrompt(input);
+            }}
+            className="border-t border-border-subtle bg-surface-base p-3.5 md:p-5"
+          >
+            <div className="flex items-center gap-2.5 md:gap-3">
+              <div className="relative flex-1">
                 <input
                   type="text"
-                  placeholder="Question..."
-                  className="w-full h-12 md:h-14 pl-4 md:pl-6 pr-12 rounded-xl md:rounded-2xl bg-surface-canvas border-none focus:ring-2 focus:ring-primary/20 transition-all text-sm font-medium"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={`Posez une question en ${selectedSubject}…`}
+                  className="h-12 w-full rounded-2xl border border-border-subtle bg-surface-canvas/70 pl-4 pr-12 text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:bg-surface-base focus:ring-2 focus:ring-primary/15 md:h-13 md:pl-5"
                 />
-                <button className="absolute right-1.5 top-1.5 w-9 h-9 md:w-11 md:h-11 rounded-lg md:rounded-xl bg-primary text-white flex items-center justify-center hover:bg-primary-dark transition-colors">
-                  <Send className="w-4 h-4" />
-                </button>
+                <motion.button
+                  type="submit"
+                  disabled={!input.trim() || isTyping}
+                  whileTap={{ scale: 0.92 }}
+                  aria-label="Envoyer"
+                  className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-primary text-white transition hover:bg-primary-dark disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" />
+                </motion.button>
               </div>
-              <button className="w-12 h-12 md:w-14 md:h-14 rounded-xl md:rounded-2xl bg-signature-gradient text-white flex items-center justify-center shadow-ai-glow">
-                <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
-              </button>
+
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={SPRING_SNAPPY}
+                onClick={toggleSocratic}
+                title={socraticMode ? "Désactiver le mode Socratique" : "Activer le mode Socratique"}
+                aria-pressed={socraticMode}
+                className={cn(
+                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all",
+                  socraticMode
+                    ? "bg-signature-gradient text-white shadow-ai-glow"
+                    : "border border-border-subtle bg-surface-canvas text-secondary hover:border-secondary/40"
+                )}
+              >
+                {socraticMode ? <Lightbulb className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+              </motion.button>
             </div>
-          </div>
+          </form>
         </DoubleBezelContainer>
       </div>
     </PageTransition>
+  );
+}
+
+export default function MentorPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-4xl space-y-4">
+          <div className="skeleton-shimmer h-14 rounded-2xl" />
+          <div className="skeleton-shimmer h-[500px] rounded-[2rem]" />
+        </div>
+      }
+    >
+      <MentorWorkspace />
+    </Suspense>
   );
 }

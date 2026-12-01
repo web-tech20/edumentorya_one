@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Logo } from './Logo';
+import React, { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Logo } from "./Logo";
 import {
   LayoutDashboard,
   Brain,
@@ -12,20 +12,19 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Menu,
-  X
-} from 'lucide-react';
-import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { cn } from '@/lib/utils';
-import { signOut } from '@/app/actions/auth';
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { signOut } from "@/app/actions/auth";
+import { EASE_APPLE, SPRING_SNAPPY } from "./MotionPrimitives";
 
 const navItems = [
-  { icon: LayoutDashboard, label: 'Accueil', href: '/dashboard' },
-  { icon: Brain, label: 'Mentorat IA', href: '/mentor' },
-  { icon: ClipboardCheck, label: 'Corrections', href: '/corrections' },
-  { icon: Library, label: 'Annales', href: '/archives' },
-  { icon: Sigma, label: 'Formules', href: '/formules' },
+  { icon: LayoutDashboard, label: "Accueil", href: "/dashboard" },
+  { icon: Brain, label: "Mentorat IA", href: "/mentor" },
+  { icon: ClipboardCheck, label: "Corrections", href: "/corrections" },
+  { icon: Library, label: "Annales", href: "/archives" },
+  { icon: Sigma, label: "Formules", href: "/formules" },
 ];
 
 export const Sidebar = () => {
@@ -35,42 +34,62 @@ export const Sidebar = () => {
   const pathname = usePathname();
   const router = useRouter();
 
-  // Close mobile sidebar on navigation
   useEffect(() => {
     setIsMobileOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isMobileOpen]);
+
   const toggleSidebar = () => {
     const nextState = !isCollapsed;
     setIsCollapsed(nextState);
-    document.documentElement.style.setProperty('--sidebar-width', nextState ? '80px' : '280px');
+    document.documentElement.style.setProperty("--sidebar-width", nextState ? "84px" : "276px");
   };
-
-  const toggleMobile = () => setIsMobileOpen(!isMobileOpen);
 
   async function handleSignOut() {
     setIsSigningOut(true);
     try {
       await signOut();
     } finally {
-      router.replace('/auth/login');
+      router.replace("/auth/login");
       router.refresh();
       setIsSigningOut(false);
     }
   }
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--sidebar-width', '280px');
+    document.documentElement.style.setProperty("--sidebar-width", "276px");
   }, []);
 
   return (
     <>
-      {/* Mobile Toggle Button (Visible only on mobile) */}
+      {/* Morphing Mobile Hamburger Button */}
       <button
-        onClick={toggleMobile}
-        className="fixed top-4 left-4 z-[100] md:hidden p-2.5 rounded-xl bg-surface-base border border-border-subtle shadow-level-2 text-petrol"
+        type="button"
+        onClick={() => setIsMobileOpen((prev) => !prev)}
+        aria-label={isMobileOpen ? "Fermer le menu" : "Ouvrir le menu"}
+        aria-expanded={isMobileOpen}
+        className="fixed left-4 top-3.5 z-[100] flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-full border border-border-subtle bg-surface-base/90 shadow-level-2 backdrop-blur-xl transition-transform active:scale-95 md:hidden"
       >
-        {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        <span
+          className={cn(
+            "block h-0.5 w-4 rounded-full bg-petrol transition-transform duration-300 ease-apple",
+            isMobileOpen ? "translate-y-[4px] rotate-45" : ""
+          )}
+        />
+        <span
+          className={cn(
+            "block h-0.5 w-4 rounded-full bg-petrol transition-transform duration-300 ease-apple",
+            isMobileOpen ? "-translate-y-[4px] -rotate-45" : ""
+          )}
+        />
       </button>
 
       {/* Mobile Overlay */}
@@ -80,77 +99,98 @@ export const Sidebar = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
             onClick={() => setIsMobileOpen(false)}
-            className="fixed inset-0 bg-petrol/40 backdrop-blur-sm z-[80] md:hidden"
+            className="fixed inset-0 z-[80] bg-petrol/45 backdrop-blur-md md:hidden"
           />
         )}
       </AnimatePresence>
 
       {/* Main Sidebar */}
       <aside
+        aria-label="Navigation principale"
         className={cn(
-          "fixed left-0 top-0 h-screen bg-surface-base border-r border-border-subtle z-[90] flex flex-col transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]",
-          // Desktop Widths
-          isCollapsed ? "md:w-20" : "md:w-[280px]",
-          // Mobile Widths & Visibility
-          isMobileOpen ? "w-[280px] translate-x-0 shadow-2xl" : "w-[280px] -translate-x-full md:translate-x-0"
+          "fixed left-0 top-0 z-[90] flex h-[100dvh] flex-col border-r border-border-subtle bg-surface-base/95 backdrop-blur-xl transition-all duration-500 ease-apple",
+          isCollapsed ? "md:w-[84px]" : "md:w-[276px]",
+          isMobileOpen ? "w-[276px] translate-x-0 shadow-level-3" : "w-[276px] -translate-x-full md:translate-x-0"
         )}
       >
         {/* Header / Logo Area */}
-        <div className={cn(
-          "p-6 h-24 flex items-center border-b border-border-subtle/50 transition-all",
-          isCollapsed ? "justify-center" : "justify-between"
-        )}>
-          <div className="overflow-hidden">
+        <div
+          className={cn(
+            "flex h-20 items-center border-b border-border-subtle/60 px-5 transition-all",
+            isCollapsed ? "justify-center" : "justify-between"
+          )}
+        >
+          <Link href="/dashboard" className="overflow-hidden rounded-xl focus-visible:ring-offset-0">
             <Logo size="sm" showText={!isCollapsed} />
-          </div>
+          </Link>
 
-          {/* Desktop Collapse Toggle */}
           {!isCollapsed && (
             <button
+              type="button"
               onClick={toggleSidebar}
-              className="hidden md:flex p-1.5 rounded-lg hover:bg-surface-canvas text-petrol/30 hover:text-primary transition-colors"
+              aria-label="Réduire la barre latérale"
+              className="hidden rounded-lg p-1.5 text-petrol/35 transition-colors hover:bg-surface-canvas hover:text-primary md:flex"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
           )}
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 px-3 py-6 space-y-2 overflow-y-auto scrollbar-hide">
-          {navItems.map((item) => {
-            const isActive = pathname === item.href;
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5 scrollbar-hide">
+          {navItems.map((item, idx) => {
+            const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
-              <Link key={item.href} href={item.href}>
+              <Link
+                key={item.href}
+                href={item.href}
+                className="block rounded-2xl focus-visible:ring-offset-0"
+              >
                 <motion.div
-                  whileHover={{ x: isCollapsed ? 0 : 4 }}
+                  initial={false}
+                  whileHover={{ x: isCollapsed ? 0 : 3 }}
                   whileTap={{ scale: 0.98 }}
+                  transition={{ ...SPRING_SNAPPY, delay: isMobileOpen ? idx * 0.04 : 0 }}
                   className={cn(
-                    "flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all duration-300 group relative",
+                    "group relative flex items-center gap-3.5 rounded-2xl px-4 py-3 transition-colors duration-200",
                     isActive
-                      ? "bg-primary text-white shadow-level-1"
-                      : "text-petrol/60 hover:bg-surface-canvas hover:text-primary",
+                      ? "text-white"
+                      : "text-petrol/65 hover:bg-surface-canvas hover:text-primary",
                     isCollapsed && "justify-center px-0"
                   )}
                 >
-                  <item.icon className={cn("w-5 h-5 shrink-0 transition-transform", isActive && "scale-110")} />
+                  {isActive && (
+                    <motion.div
+                      layoutId="sidebarActivePill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-2xl bg-primary shadow-level-1"
+                    />
+                  )}
+
+                  <item.icon
+                    className={cn(
+                      "relative z-10 h-[18px] w-[18px] shrink-0 transition-transform duration-300 ease-apple",
+                      isActive ? "scale-105 text-white" : "group-hover:scale-105"
+                    )}
+                  />
 
                   {(!isCollapsed || isMobileOpen) && (
-                    <span className="font-bold text-[11px] uppercase tracking-[0.15em] whitespace-nowrap">
+                    <span className="relative z-10 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.14em]">
                       {item.label}
                     </span>
                   )}
 
                   {/* Tooltip for collapsed mode */}
                   {isCollapsed && !isMobileOpen && (
-                    <div className="absolute left-full ml-4 px-3 py-2 bg-petrol text-white text-[10px] font-bold uppercase tracking-widest rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-300 translate-x-[-10px] group-hover:translate-x-0 whitespace-nowrap z-[60] shadow-level-3">
+                    <span className="pointer-events-none absolute left-full z-[60] ml-3.5 translate-x-[-8px] whitespace-nowrap rounded-xl bg-petrol px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-white opacity-0 shadow-level-3 transition-all duration-300 ease-apple group-hover:translate-x-0 group-hover:opacity-100">
                       {item.label}
-                    </div>
+                    </span>
                   )}
 
-                  {/* Active Indicator Dot */}
                   {isActive && !isCollapsed && (
-                    <div className="absolute right-4 w-1.5 h-1.5 rounded-full bg-white/40" />
+                    <span className="relative z-10 ml-auto h-1.5 w-1.5 rounded-full bg-white/55" />
                   )}
                 </motion.div>
               </Link>
@@ -159,25 +199,33 @@ export const Sidebar = () => {
         </nav>
 
         {/* Footer Area / Logout */}
-        <div className="p-4 border-t border-border-subtle/50">
-          <button disabled={isSigningOut} onClick={handleSignOut} className={cn(
-            "flex items-center gap-4 w-full py-3.5 rounded-2xl text-red-500 hover:bg-red-50 transition-all duration-300",
-            isSigningOut && "cursor-wait opacity-60",
-            isCollapsed ? "justify-center px-0" : "px-4"
-          )}>
-            <LogOut className="w-5 h-5 shrink-0" />
+        <div className="space-y-2 border-t border-border-subtle/60 p-3.5">
+          <button
+            type="button"
+            disabled={isSigningOut}
+            onClick={handleSignOut}
+            className={cn(
+              "flex w-full items-center gap-3.5 rounded-2xl py-3 text-red-500 transition-colors duration-200 hover:bg-red-500/10",
+              isSigningOut && "cursor-wait opacity-60",
+              isCollapsed ? "justify-center px-0" : "px-4"
+            )}
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0" />
             {(!isCollapsed || isMobileOpen) && (
-              <span className="font-bold text-[11px] uppercase tracking-[0.15em]">{isSigningOut ? 'Déconnexion…' : 'Déconnexion'}</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em]">
+                {isSigningOut ? "Déconnexion…" : "Déconnexion"}
+              </span>
             )}
           </button>
 
-          {/* Re-expand button for desktop */}
           {isCollapsed && (
             <button
+              type="button"
               onClick={toggleSidebar}
-              className="hidden md:flex w-full mt-2 items-center justify-center p-2 text-petrol/20 hover:text-primary transition-colors"
+              aria-label="Déplier la barre latérale"
+              className="hidden w-full items-center justify-center rounded-xl p-2 text-petrol/35 transition-colors hover:bg-surface-canvas hover:text-primary md:flex"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           )}
         </div>

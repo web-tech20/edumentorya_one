@@ -1,160 +1,569 @@
 "use client";
 
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { DoubleBezelContainer } from '@/components/ui/DoubleBezelContainer';
-import { IslandButton } from '@/components/ui/IslandButton';
+import React, { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useRouter } from "next/navigation";
+import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
+import { IslandButton } from "@/components/ui/IslandButton";
 import {
   UploadCloud,
   FileText,
   Camera,
   Sparkles,
-  TrendingUp,
   AlertCircle,
   CheckCircle2,
   Brain,
-  Download
-} from 'lucide-react';
-import { PageTransition } from '@/components/ui/PageTransition';
+  Download,
+  X,
+  FileCheck2,
+  RotateCcw,
+} from "lucide-react";
+import { PageTransition } from "@/components/ui/PageTransition";
+import {
+  AnimatedProgressBar,
+  AnimatedScoreRing,
+  EASE_FLUID,
+  SPRING_SNAPPY,
+} from "@/components/ui/MotionPrimitives";
+import { useToast } from "@/components/ui/ToastProvider";
+import { cn } from "@/lib/utils";
+
+type CorrectionStep = "upload" | "analyzing" | "result";
+
+const pipelineStages = [
+  "Extraction OCR haute précision des formules et schémas",
+  "Vérification logique étape par étape",
+  "Calcul du barème formatif et rédaction du corrigé",
+];
+
+const subjectPresets = ["Mathématiques", "Physique", "Algorithmique", "Philosophie"] as const;
 
 export default function CorrectionsPage() {
-  const [step, setStep] = useState('upload'); // upload | analyzing | result
+  const router = useRouter();
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+
+  const [step, setStep] = useState<CorrectionStep>("upload");
+  const [subject, setSubject] = useState<(typeof subjectPresets)[number]>("Mathématiques");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [demoFileName, setDemoFileName] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [stageIndex, setStageIndex] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    if (step !== "analyzing") return;
+    setStageIndex(0);
+
+    const t1 = window.setTimeout(() => setStageIndex(1), 900);
+    const t2 = window.setTimeout(() => setStageIndex(2), 1850);
+    const t3 = window.setTimeout(() => {
+      setStep("result");
+      toast({
+        title: "Analyse terminée (aperçu démo)",
+        description: "Consultez votre note estimée et les points à retravailler.",
+        tone: "success",
+      });
+    }, 2800);
+
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [step, toast]);
+
+  function handleIncomingFile(file: File | undefined) {
+    if (!file) return;
+    setUploadError("");
+
+    const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowed.includes(file.type)) {
+      setUploadError("Format non pris en charge. Utilisez un fichier JPEG, PNG, WEBP ou PDF.");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError("Le fichier dépasse la taille maximale autorisée de 10 Mo.");
+      return;
+    }
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setDemoFileName(null);
+    setSelectedFile(file);
+    if (file.type.startsWith("image/")) {
+      setPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setPreviewUrl(null);
+    }
+  }
+
+  function clearFile() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setDemoFileName(null);
+    setUploadError("");
+  }
+
+  function startDemoAnalysis() {
+    clearFile();
+    setDemoFileName(`Devoir_${subject}_S3.pdf`);
+    setStep("analyzing");
+  }
+
+  function handleDownloadReport() {
+    const content = [
+      `EDUMENTORYA ONE — RELEVÉ DE CORRECTION (${subject.toUpperCase()})`,
+      `Document : ${selectedFile?.name || demoFileName || "Copie étudiant"}`,
+      `Note formative estimée : 16,5 / 20 (Mention Très Bien)`,
+      ``,
+      `STATISTIQUES :`,
+      `- Rigueur : 90%`,
+      `- Calcul : 75%`,
+      `- Méthode : 85%`,
+      ``,
+      `POINTS FORTS :`,
+      `Excellente rédaction sur la partie Analyse. La structure de votre démonstration sur la convergence est rigoureuse.`,
+      ``,
+      `POINT À CORRIGER (Exercice 2) :`,
+      `Attention au changement de signe lors du passage d'un terme à gauche de l'inégalité.`,
+      ``,
+      `Note : Ce relevé est un aperçu interactif en attente du branchement OCR Gemini.`,
+    ].join("\n");
+
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `corrige-edumentorya-${subject.toLowerCase()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: "Corrigé téléchargé",
+      description: "Le relevé détaillé a été enregistré sur votre appareil.",
+      tone: "success",
+    });
+  }
 
   return (
     <PageTransition>
-      <div className="max-w-5xl mx-auto px-6 pt-12 space-y-12 pb-20">
-        <header className="space-y-4">
-          <h1 className="text-4xl font-bold tracking-tight">Correction par IA</h1>
-          <p className="text-lg text-petrol/60 font-medium">
-            Envoyez votre copie (Photo ou PDF) pour une analyse méthodologique instantanée.
-          </p>
+      <div className="mx-auto max-w-5xl space-y-8 pb-16">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-secondary">
+              Analyse OCR & Barème
+            </p>
+            <h1 className="font-poppins text-3xl font-bold tracking-tight text-petrol md:text-4xl">
+              Correction par IA
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-petrol/65 md:text-base">
+              Importez votre copie (photo ou PDF) pour obtenir une analyse méthodologique détaillée.
+            </p>
+          </div>
+          <span className="self-start rounded-full border border-border-subtle bg-surface-base px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-petrol/55 sm:self-auto">
+            Aperçu interactif
+          </span>
         </header>
 
-        {step === 'upload' && (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-            <DoubleBezelContainer outerClassName="md:col-span-8" className="p-12 flex flex-col items-center justify-center text-center space-y-6 bg-surface-canvas/20 border-dashed border-2 border-primary/20">
-              <div className="w-20 h-20 rounded-full bg-primary/5 flex items-center justify-center text-primary mb-4">
-                <UploadCloud className="w-10 h-10" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-xl font-bold">Déposez votre document</h3>
-                <p className="text-sm text-petrol/50 font-medium">Fichiers supportés : JPEG, PNG, PDF (Max 10Mo)</p>
-              </div>
-              <div className="flex gap-4 pt-4">
-                <IslandButton icon={Camera} onClick={() => setStep('analyzing')}>Prendre une photo</IslandButton>
-                <IslandButton variant="outline" icon={FileText} onClick={() => setStep('analyzing')}>Choisir un fichier</IslandButton>
-              </div>
-            </DoubleBezelContainer>
-
-            <div className="md:col-span-4 space-y-6">
-              <DoubleBezelContainer className="p-8 space-y-4">
-                <div className="flex items-center gap-3 text-secondary">
-                  <Sparkles className="w-5 h-5" />
-                  <h4 className="font-bold text-sm uppercase tracking-widest">Fonctionnement</h4>
-                </div>
-                <ul className="space-y-4">
-                  {[
-                    "Analyse OCR haute précision",
-                    "Identification des erreurs",
-                    "Suggestions de démonstration",
-                    "Note estimée sur 20"
-                  ].map((text, i) => (
-                    <li key={i} className="flex items-start gap-3 text-xs font-bold text-petrol/60">
-                      <div className="w-1.5 h-1.5 rounded-full bg-secondary mt-1" />
-                      {text}
-                    </li>
-                  ))}
-                </ul>
-              </DoubleBezelContainer>
-
-              <DoubleBezelContainer className="bg-primary/5 p-6 border-none">
-                <p className="text-[10px] font-bold text-primary uppercase tracking-[0.2em] mb-2 text-center">Important</p>
-                <p className="text-xs text-petrol/70 text-center leading-relaxed font-medium">
-                  Assurez-vous que l'écriture est lisible et que l'éclairage est suffisant pour une meilleure correction.
-                </p>
-              </DoubleBezelContainer>
-            </div>
-          </div>
-        )}
-
-        {step === 'analyzing' && (
-          <DoubleBezelContainer className="p-20 flex flex-col items-center justify-center space-y-8">
+        <AnimatePresence mode="wait">
+          {step === "upload" && (
             <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 2, ease: "linear" }}
-              className="w-16 h-16 rounded-full border-4 border-primary/20 border-t-primary"
-            />
-            <div className="text-center space-y-2">
-              <h3 className="text-2xl font-bold animate-pulse">Analyse de la copie en cours...</h3>
-              <p className="text-sm text-petrol/50 font-medium italic">Le mentor IA examine vos démonstrations étape par étape.</p>
-            </div>
-            <IslandButton variant="ghost" onClick={() => setStep('result')}>Simuler la fin (Démo)</IslandButton>
-          </DoubleBezelContainer>
-        )}
+              key="upload-step"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.4, ease: EASE_FLUID }}
+              className="grid grid-cols-1 gap-6 md:grid-cols-12"
+            >
+              <div className="space-y-4 md:col-span-8">
+                {/* Subject selector */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-petrol/60">Matière :</span>
+                  {subjectPresets.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setSubject(item)}
+                      className={cn(
+                        "rounded-full px-3.5 py-1.5 text-xs font-bold transition",
+                        subject === item
+                          ? "bg-primary text-white shadow-level-1"
+                          : "border border-border-subtle bg-surface-base text-petrol/65 hover:text-petrol"
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
 
-        {step === 'result' && (
-          <div className="space-y-8">
-            <DoubleBezelContainer className="p-10">
-              <div className="flex flex-col md:flex-row justify-between gap-12">
-                <div className="md:w-1/3 text-center md:text-left space-y-6">
-                  <div className="inline-block p-8 rounded-3xl bg-primary/5 border border-primary/10">
-                    <span className="text-[10px] font-bold text-petrol/40 uppercase tracking-[0.2em]">Note Formative</span>
-                    <div className="text-6xl font-bold text-primary mt-2">16,5<span className="text-xl text-petrol/20">/20</span></div>
-                    <p className="text-xs font-bold text-emerald-600 mt-4 uppercase tracking-widest">Mention Très Bien</p>
-                  </div>
+                {/* Dropzone */}
+                <DoubleBezelContainer>
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      handleIncomingFile(e.dataTransfer.files?.[0]);
+                    }}
+                    className={cn(
+                      "flex flex-col items-center justify-center rounded-[calc(2rem-0.375rem)] border-2 border-dashed p-8 text-center transition-colors md:p-12",
+                      isDragging
+                        ? "border-primary bg-primary/[0.06]"
+                        : "border-primary/20 bg-surface-canvas/30"
+                    )}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      className="hidden"
+                      onChange={(e) => handleIncomingFile(e.target.files?.[0])}
+                    />
+                    <input
+                      ref={cameraInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => handleIncomingFile(e.target.files?.[0])}
+                    />
 
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-petrol/40 uppercase tracking-widest text-left ml-1">Statistiques IA</h4>
-                    {[
-                      { l: "Rigueur", v: 90 },
-                      { l: "Calcul", v: 75 },
-                      { l: "Méthode", v: 85 }
-                    ].map((s, i) => (
-                      <div key={i} className="space-y-1.5">
-                        <div className="flex justify-between text-[10px] font-bold uppercase tracking-tighter"><span>{s.l}</span><span>{s.v}%</span></div>
-                        <div className="h-1 bg-surface-canvas rounded-full overflow-hidden">
-                          <div className="h-full bg-primary" style={{ width: `${s.v}%` }} />
+                    {!selectedFile ? (
+                      <>
+                        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                          <UploadCloud className="h-8 w-8" />
+                        </div>
+                        <h3 className="font-poppins text-xl font-bold text-petrol">
+                          Déposez votre copie ici
+                        </h3>
+                        <p className="mt-1.5 text-xs font-medium text-petrol/55 md:text-sm">
+                          Formats acceptés : JPEG, PNG, WEBP, PDF (Max 10 Mo)
+                        </p>
+
+                        <div className="mt-6 flex flex-wrap justify-center gap-3">
+                          <IslandButton
+                            icon={Camera}
+                            onClick={() => cameraInputRef.current?.click()}
+                          >
+                            Prendre une photo
+                          </IslandButton>
+                          <IslandButton
+                            variant="outline"
+                            icon={FileText}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            Choisir un fichier
+                          </IslandButton>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={startDemoAnalysis}
+                          className="mt-5 text-xs font-bold text-secondary underline-offset-4 hover:underline"
+                        >
+                          Tester avec une copie d’exemple ({subject})
+                        </button>
+                      </>
+                    ) : (
+                      <div className="w-full space-y-5">
+                        <div className="mx-auto flex max-w-md items-center gap-4 rounded-2xl border border-border-subtle bg-surface-base p-4 text-left shadow-level-1">
+                          {previewUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={previewUrl}
+                              alt="Aperçu de votre copie"
+                              className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                            />
+                          ) : (
+                            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                              <FileCheck2 className="h-7 w-7" />
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-bold text-petrol">
+                              {selectedFile.name}
+                            </p>
+                            <p className="mt-0.5 font-mono text-xs text-petrol/55 tabular-nums">
+                              {(selectedFile.size / (1024 * 1024)).toFixed(2)} Mo · {subject}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={clearFile}
+                            aria-label="Retirer le fichier"
+                            className="rounded-full p-2 text-petrol/45 transition hover:bg-surface-canvas hover:text-petrol"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap justify-center gap-3">
+                          <IslandButton
+                            variant="secondary"
+                            icon={Sparkles}
+                            onClick={() => setStep("analyzing")}
+                          >
+                            Lancer la correction
+                          </IslandButton>
+                          <IslandButton variant="ghost" onClick={clearFile}>
+                            Changer de document
+                          </IslandButton>
                         </div>
                       </div>
-                    ))}
+                    )}
+
+                    {uploadError && (
+                      <p
+                        role="status"
+                        className="mt-4 rounded-xl bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-500"
+                      >
+                        {uploadError}
+                      </p>
+                    )}
                   </div>
+                </DoubleBezelContainer>
+              </div>
+
+              <div className="space-y-5 md:col-span-4">
+                <DoubleBezelContainer className="space-y-4 p-6">
+                  <div className="flex items-center gap-2.5 text-secondary">
+                    <Sparkles className="h-4 w-4" />
+                    <h4 className="text-xs font-bold uppercase tracking-widest">Fonctionnement</h4>
+                  </div>
+                  <ul className="space-y-3.5">
+                    {[
+                      "Reconnaissance OCR des formules manuscrites",
+                      "Repérage précis des erreurs de calcul ou signe",
+                      "Propositions de rédaction rigoureuse",
+                      "Note formative estimée sur 20",
+                    ].map((text) => (
+                      <li
+                        key={text}
+                        className="flex items-start gap-2.5 text-xs font-semibold text-petrol/70"
+                      >
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-secondary" />
+                        <span>{text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </DoubleBezelContainer>
+
+                <DoubleBezelContainer className="bg-primary/[0.06] p-5">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-primary">
+                    Conseil prise de vue
+                  </p>
+                  <p className="text-xs leading-relaxed text-petrol/70">
+                    Posez votre feuille bien à plat sous une lumière homogène pour maximiser la
+                    précision de lecture.
+                  </p>
+                </DoubleBezelContainer>
+              </div>
+            </motion.div>
+          )}
+
+          {step === "analyzing" && (
+            <motion.div
+              key="analyzing-step"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.35, ease: EASE_FLUID }}
+            >
+              <DoubleBezelContainer className="flex flex-col items-center justify-center space-y-8 p-10 md:p-16">
+                <div className="relative flex h-20 w-20 items-center justify-center">
+                  <motion.div
+                    animate={{ rotate: 360 }}
+                    transition={{ repeat: Infinity, duration: 1.6, ease: "linear" }}
+                    className="absolute inset-0 rounded-full border-4 border-primary/15 border-t-primary"
+                  />
+                  <Sparkles className="h-7 w-7 text-secondary" />
                 </div>
 
-                <div className="flex-1 space-y-8">
-                  <div className="flex items-center gap-3">
-                    <Brain className="w-6 h-6 text-secondary" />
-                    <h3 className="text-xl font-bold">Feedback du Mentor</h3>
-                  </div>
+                <div className="text-center">
+                  <h2 className="font-poppins text-2xl font-bold text-petrol">
+                    Analyse de votre copie en cours…
+                  </h2>
+                  <p className="mt-1.5 text-xs font-medium text-petrol/55">
+                    {selectedFile?.name || demoFileName} · {subject}
+                  </p>
+                </div>
 
-                  <div className="space-y-6">
-                    <div className="p-6 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-900 flex gap-4">
-                      <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-600" />
-                      <p className="text-sm font-medium leading-relaxed">
-                        Excellente rédaction sur la partie Analyse. La structure de votre démonstration sur la convergence est parfaite.
-                      </p>
+                <div className="w-full max-w-md space-y-3">
+                  {pipelineStages.map((label, idx) => {
+                    const done = stageIndex > idx;
+                    const active = stageIndex === idx;
+                    return (
+                      <motion.div
+                        key={label}
+                        initial={{ opacity: 0.4 }}
+                        animate={{ opacity: done || active ? 1 : 0.45 }}
+                        className={cn(
+                          "flex items-center gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold transition-colors",
+                          done
+                            ? "border-primary/25 bg-primary/[0.06] text-primary"
+                            : active
+                              ? "border-secondary/30 bg-secondary/[0.06] text-petrol"
+                              : "border-border-subtle bg-surface-canvas/60 text-petrol/50"
+                        )}
+                      >
+                        <CheckCircle2
+                          className={cn(
+                            "h-4 w-4 shrink-0",
+                            done ? "text-primary" : active ? "animate-pulse text-secondary" : "opacity-30"
+                          )}
+                        />
+                        <span>{label}</span>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </DoubleBezelContainer>
+            </motion.div>
+          )}
+
+          {step === "result" && (
+            <motion.div
+              key="result-step"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: EASE_FLUID }}
+            >
+              <DoubleBezelContainer className="p-6 md:p-10">
+                <div className="flex flex-col gap-10 lg:flex-row">
+                  {/* Left Score & Metrics */}
+                  <div className="space-y-6 lg:w-1/3">
+                    <div className="flex flex-col items-center rounded-3xl border border-primary/15 bg-primary/[0.04] p-6 text-center">
+                      <span className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-petrol/50">
+                        Note Formative · {subject}
+                      </span>
+                      <AnimatedScoreRing score={16.5} size={146} />
+                      <span className="mt-4 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-emerald-600">
+                        Mention Très Bien
+                      </span>
                     </div>
 
-                    <div className="p-6 rounded-2xl bg-amber-50 border border-amber-100 text-amber-900 flex gap-4">
-                      <AlertCircle className="w-6 h-6 shrink-0 text-amber-600" />
-                      <div className="space-y-2">
-                        <p className="text-sm font-bold">Attention au signe (Exercice 2)</p>
-                        <p className="text-sm font-medium leading-relaxed">
-                          Vous avez oublié de changer le signe lors du passage du terme à gauche de l'inégalité. Cela fausse le résultat final bien que la méthode soit correcte.
-                        </p>
+                    <div className="space-y-4 rounded-2xl border border-border-subtle bg-surface-canvas/50 p-5">
+                      <h4 className="text-[10px] font-bold uppercase tracking-widest text-petrol/50">
+                        Critères d’évaluation
+                      </h4>
+                      {[
+                        { l: "Rigueur", v: 90, tone: "bg-primary" },
+                        { l: "Calcul", v: 75, tone: "bg-secondary" },
+                        { l: "Méthode", v: 85, tone: "bg-tertiary" },
+                      ].map((s, i) => (
+                        <div key={s.l} className="space-y-1.5">
+                          <div className="flex justify-between text-xs font-bold">
+                            <span>{s.l}</span>
+                            <span className="tabular-nums">{s.v}%</span>
+                          </div>
+                          <AnimatedProgressBar value={s.v} delay={0.1 * i} barClassName={s.tone} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Right Detailed Feedback */}
+                  <div className="flex-1 space-y-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
+                          <Brain className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <h2 className="font-poppins text-xl font-bold text-petrol">
+                            Feedback du Mentor
+                          </h2>
+                          <p className="text-xs text-petrol/55">
+                            Document : {selectedFile?.name || demoFileName}
+                          </p>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex flex-wrap gap-4 pt-6 border-t border-border-subtle">
-                    <IslandButton icon={Sparkles}>Approfondir avec le Mentor</IslandButton>
-                    <IslandButton variant="outline" icon={Download}>Télécharger le corrigé type</IslandButton>
-                    <IslandButton variant="ghost" onClick={() => setStep('upload')}>Nouvelle correction</IslandButton>
+                    <div className="space-y-4">
+                      <motion.div
+                        initial={{ opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.1, ...SPRING_SNAPPY }}
+                        className="flex gap-4 rounded-2xl border border-emerald-100 bg-emerald-50 p-5 text-emerald-900"
+                      >
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+                        <div>
+                          <p className="text-sm font-bold">Points maîtrisés (Exercice 1)</p>
+                          <p className="mt-1 text-xs leading-relaxed opacity-90 md:text-sm">
+                            Excellente rédaction sur la partie {subject}. L’enchaînement logique de
+                            votre démonstration et le choix des notations sont rigoureux.
+                          </p>
+                        </div>
+                      </motion.div>
+
+                      <motion.div
+                        initial={{ opacity: 0, x: 8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.2, ...SPRING_SNAPPY }}
+                        className="flex gap-4 rounded-2xl border border-amber-100 bg-amber-50 p-5 text-amber-900"
+                      >
+                        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                        <div>
+                          <p className="text-sm font-bold">Attention au signe (Exercice 2)</p>
+                          <p className="mt-1 text-xs leading-relaxed opacity-90 md:text-sm">
+                            Vous avez omis le changement de signe lors du passage du terme à gauche
+                            de l’inégalité. La méthode reste valide, mais le résultat final est
+                            décalé.
+                          </p>
+                        </div>
+                      </motion.div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-6">
+                      <IslandButton
+                        variant="secondary"
+                        icon={Sparkles}
+                        onClick={() =>
+                          router.push(
+                            `/mentor?topic=${encodeURIComponent(
+                              `Erreur de signe et méthode en ${subject}`
+                            )}`
+                          )
+                        }
+                      >
+                        Approfondir avec le Mentor
+                      </IslandButton>
+                      <IslandButton variant="outline" icon={Download} onClick={handleDownloadReport}>
+                        Télécharger le corrigé
+                      </IslandButton>
+                      <IslandButton
+                        variant="ghost"
+                        icon={RotateCcw}
+                        onClick={() => {
+                          clearFile();
+                          setStep("upload");
+                        }}
+                      >
+                        Nouvelle correction
+                      </IslandButton>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </DoubleBezelContainer>
-          </div>
-        )}
+              </DoubleBezelContainer>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </PageTransition>
   );

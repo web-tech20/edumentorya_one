@@ -1,19 +1,38 @@
 import { Metadata } from "next";
-import { Inter, Poppins } from "next/font/google";
+import { Poppins, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/ui/AppShell";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
+import { ToastProvider } from "@/components/ui/ToastProvider";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const poppins = Poppins({
+const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-poppins"
+  variable: "--font-jakarta",
+});
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-poppins",
+});
+
+const jetbrains = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-jetbrains",
 });
 
 export const metadata: Metadata = {
-  title: "EDUMENTORYA ONE — Votre Mentor IA Académique",
-  description: "Accompagnement, correction d'épreuves et archives universitaires.",
+  title: {
+    default: "EDUMENTORYA ONE — Votre Mentor IA Académique",
+    template: "%s · EDUMENTORYA ONE",
+  },
+  description:
+    "Accompagnement personnalisé, correction OCR de devoirs et annales universitaires du Bénin (UAC, EPAC, ENEAM, BAC).",
+  icons: {
+    icon: "/assets/logo.svg",
+  },
 };
 
 export default function RootLayout({
@@ -22,10 +41,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="fr" className={`${inter.variable} ${poppins.variable}`} data-theme="light" suppressHydrationWarning>
-      <body className="overflow-x-hidden bg-surface-canvas text-petrol selection:bg-primary/10">
+    <html
+      lang="fr"
+      className={`${jakarta.variable} ${poppins.variable} ${jetbrains.variable}`}
+      data-theme="light"
+      suppressHydrationWarning
+    >
+      <body className="overflow-x-hidden bg-surface-canvas font-sans text-petrol selection:bg-primary/15">
+        <div
+          aria-hidden="true"
+          className="paper-grain pointer-events-none fixed inset-0 z-[70] opacity-[0.025]"
+        />
         <ThemeProvider>
-          <AppShell>{children}</AppShell>
+          <ToastProvider>
+            <AppShell>{children}</AppShell>
+          </ToastProvider>
         </ThemeProvider>
       </body>
     </html>

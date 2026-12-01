@@ -1,6 +1,7 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  darkMode: ["selector", '[data-theme="dark"]'],
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -34,34 +35,61 @@ const config: Config = {
         deepViolet: "rgb(var(--color-deep-violet) / <alpha-value>)",
         border: {
           subtle: "rgb(var(--color-border-subtle) / <alpha-value>)",
-        }
+        },
       },
       backgroundImage: {
-        'signature-gradient': 'linear-gradient(135deg, rgb(var(--color-gradient-start)) 0%, rgb(var(--color-gradient-end)) 100%)',
+        "signature-gradient":
+          "linear-gradient(135deg, rgb(var(--color-gradient-start)) 0%, rgb(var(--color-gradient-end)) 100%)",
+        "mesh-radial":
+          "radial-gradient(at 15% 15%, rgba(1, 95, 103, 0.14) 0px, transparent 55%), radial-gradient(at 85% 20%, rgba(130, 68, 126, 0.12) 0px, transparent 50%)",
       },
       fontFamily: {
-        poppins: ["Poppins", "sans-serif"],
-        inter: ["Inter", "sans-serif"],
+        sans: ["var(--font-jakarta)", "system-ui", "sans-serif"],
+        poppins: ["var(--font-poppins)", "system-ui", "sans-serif"],
+        inter: ["var(--font-jakarta)", "system-ui", "sans-serif"],
+        mono: ["var(--font-jetbrains)", "ui-monospace", "monospace"],
       },
       borderRadius: {
-        'xl': '10px',
-        '2xl': '16px',
+        xl: "10px",
+        "2xl": "16px",
+        "3xl": "24px",
+        "4xl": "32px",
       },
       spacing: {
-        'xs': '0.5rem',
-        'sm': '0.75rem',
-        'md': '1rem',
-        'lg': '1.5rem',
-        'xl': '2rem',
-        '2xl': '3rem',
-        '3xl': '4rem',
+        xs: "0.5rem",
+        sm: "0.75rem",
+        md: "1rem",
+        lg: "1.5rem",
+        xl: "2rem",
+        "2xl": "3rem",
+        "3xl": "4rem",
       },
       boxShadow: {
-        'level-1': '0 2px 8px -2px rgba(2, 65, 84, 0.05), 0 1px 4px -1px rgba(2, 65, 84, 0.03)',
-        'level-2': '0 8px 24px -4px rgba(2, 65, 84, 0.08), 0 2px 6px -1px rgba(2, 65, 84, 0.04)',
-        'level-3': '0 20px 40px -8px rgba(2, 65, 84, 0.16)',
-        'ai-glow': '0 8px 32px -4px rgba(130, 68, 126, 0.15)',
-      }
+        "level-1":
+          "0 2px 8px -2px rgba(2, 65, 84, 0.06), 0 1px 4px -1px rgba(2, 65, 84, 0.04)",
+        "level-2":
+          "0 10px 28px -6px rgba(2, 65, 84, 0.10), 0 4px 10px -2px rgba(2, 65, 84, 0.05)",
+        "level-3": "0 24px 48px -12px rgba(2, 65, 84, 0.18)",
+        "ai-glow": "0 10px 36px -6px rgba(130, 68, 126, 0.24)",
+      },
+      transitionTimingFunction: {
+        fluid: "cubic-bezier(0.22, 1, 0.36, 1)",
+        apple: "cubic-bezier(0.32, 0.72, 0, 1)",
+      },
+      keyframes: {
+        shimmer: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(100%)" },
+        },
+        "pulse-soft": {
+          "0%, 100%": { opacity: "0.5", transform: "scale(1)" },
+          "50%": { opacity: "1", transform: "scale(1.06)" },
+        },
+      },
+      animation: {
+        shimmer: "shimmer 1.8s cubic-bezier(0.32, 0.72, 0, 1) infinite",
+        "pulse-soft": "pulse-soft 2.6s ease-in-out infinite",
+      },
     },
   },
   plugins: [],

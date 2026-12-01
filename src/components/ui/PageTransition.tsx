@@ -1,16 +1,17 @@
 "use client";
 
-import React from 'react';
-import { motion } from 'framer-motion';
+import React from "react";
+import { motion } from "framer-motion";
+import { EASE_FLUID } from "./MotionPrimitives";
 
 export const PageTransition = ({ children }: { children: React.ReactNode }) => {
   return (
     <motion.div
-      initial={{ y: 20, opacity: 0 }}
+      initial={{ y: 14, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{
-        duration: 0.8,
-        ease: [0.32, 0.72, 0, 1]
+        duration: 0.55,
+        ease: EASE_FLUID,
       }}
     >
       {children}
