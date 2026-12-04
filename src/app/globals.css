@@ -6,54 +6,54 @@
   :root,
   [data-theme='light'] {
     color-scheme: light;
-    --background: 200 25% 98%;
-    --foreground: 200 80% 10%;
-    --color-primary: 1 95 103;
-    --color-primary-dark: 0 70 76;
-    --color-primary-text: 1 95 103;
+    --background: 192 20% 97%;
+    --foreground: 194 48% 20%;
+    --color-primary: 28 110 117;
+    --color-primary-dark: 20 88 94;
+    --color-primary-text: 28 110 117;
     --color-on-primary: 255 255 255;
-    --color-secondary: 130 68 126;
-    --color-secondary-text: 130 68 126;
-    --color-secondary-container: 255 179 245;
+    --color-secondary: 142 92 138;
+    --color-secondary-text: 142 92 138;
+    --color-secondary-container: 245 218 242;
     --color-on-secondary: 255 255 255;
-    --color-tertiary: 7 68 87;
-    --color-tertiary-text: 7 68 87;
-    --color-tertiary-container: 40 91 111;
-    --color-gradient-start: 1 95 103;
-    --color-gradient-end: 130 68 126;
-    --color-surface-base: 255 255 255;
-    --color-surface-canvas: 244 247 248;
-    --color-surface-dim: 207 220 226;
-    --color-surface-variant: 215 229 234;
-    --color-petrol: 2 65 84;
-    --color-deep-violet: 94 52 115;
-    --color-border-subtle: 217 225 226;
+    --color-tertiary: 44 95 110;
+    --color-tertiary-text: 44 95 110;
+    --color-tertiary-container: 64 114 130;
+    --color-gradient-start: 36 118 124;
+    --color-gradient-end: 142 92 138;
+    --color-surface-base: 252 253 253;
+    --color-surface-canvas: 245 247 247;
+    --color-surface-dim: 223 233 236;
+    --color-surface-variant: 233 240 242;
+    --color-petrol: 28 74 88;
+    --color-deep-violet: 112 72 126;
+    --color-border-subtle: 224 232 234;
   }
 
   [data-theme='dark'] {
     color-scheme: dark;
-    --background: 165 15% 9%;
-    --foreground: 150 20% 94%;
-    --color-primary: 0 112 118;
-    --color-primary-dark: 0 84 90;
-    --color-primary-text: 112 211 194;
-    --color-on-primary: 10 35 32;
-    --color-secondary: 148 80 142;
-    --color-secondary-text: 226 176 220;
-    --color-secondary-container: 92 55 87;
-    --color-on-secondary: 34 20 32;
-    --color-tertiary: 29 94 110;
-    --color-tertiary-text: 137 205 221;
-    --color-tertiary-container: 35 74 82;
-    --color-gradient-start: 0 92 98;
-    --color-gradient-end: 108 54 102;
-    --color-surface-base: 22 36 33;
-    --color-surface-canvas: 11 20 18;
-    --color-surface-dim: 30 47 43;
-    --color-surface-variant: 36 57 51;
-    --color-petrol: 235 242 238;
-    --color-deep-violet: 198 156 211;
-    --color-border-subtle: 49 71 64;
+    --background: 170 16% 10%;
+    --foreground: 155 18% 90%;
+    --color-primary: 46 132 136;
+    --color-primary-dark: 36 109 113;
+    --color-primary-text: 138 206 196;
+    --color-on-primary: 18 32 30;
+    --color-secondary: 138 94 134;
+    --color-secondary-text: 214 176 210;
+    --color-secondary-container: 88 60 85;
+    --color-on-secondary: 34 22 33;
+    --color-tertiary: 58 110 124;
+    --color-tertiary-text: 154 202 214;
+    --color-tertiary-container: 48 84 92;
+    --color-gradient-start: 38 108 112;
+    --color-gradient-end: 116 74 112;
+    --color-surface-base: 29 40 38;
+    --color-surface-canvas: 20 28 27;
+    --color-surface-dim: 36 49 47;
+    --color-surface-variant: 43 58 55;
+    --color-petrol: 224 233 229;
+    --color-deep-violet: 196 164 208;
+    --color-border-subtle: 52 69 65;
   }
 
   html {
@@ -75,7 +75,7 @@
   }
 
   *:focus-visible {
-    @apply outline-none ring-2 ring-primary/40 ring-offset-2 ring-offset-surface-canvas;
+    @apply outline-none ring-2 ring-primary/35 ring-offset-2 ring-offset-surface-canvas;
   }
 
   [data-theme='dark'] .text-primary {
@@ -91,66 +91,67 @@
   }
 
   [data-theme='dark'] .text-emerald-600 {
-    color: #8ed9a6 !important;
+    color: #9dd9b0 !important;
   }
 
   [data-theme='dark'] .text-amber-600 {
-    color: #f2cb81 !important;
+    color: #ebd096 !important;
   }
 
   [data-theme='dark'] .text-red-500 {
-    color: #f29a9a !important;
+    color: #eca4a4 !important;
   }
 
   [data-theme='dark'] [class~='text-petrol/20'],
   [data-theme='dark'] [class~='text-petrol/30'],
   [data-theme='dark'] [class~='text-petrol/35'],
   [data-theme='dark'] [class~='text-petrol/40'] {
-    color: #9eb3aa !important;
+    color: #9cb0a8 !important;
   }
 
   [data-theme='dark'] [class~='text-petrol/45'],
   [data-theme='dark'] [class~='text-petrol/50'],
   [data-theme='dark'] [class~='text-petrol/55'] {
-    color: #b7c8c0 !important;
+    color: #b4c4bd !important;
   }
 
   [data-theme='dark'] [class~='text-petrol/60'],
   [data-theme='dark'] [class~='text-petrol/65'],
-  [data-theme='dark'] [class~='text-petrol/70'] {
-    color: #cedbd5 !important;
+  [data-theme='dark'] [class~='text-petrol/70'],
+  [data-theme='dark'] [class~='text-petrol/75'] {
+    color: #cad7d1 !important;
   }
 
   [data-theme='dark'] .dark-logo {
-    filter: brightness(1.65) saturate(0.95);
+    filter: brightness(1.45) saturate(0.85);
   }
 
   [data-theme='dark'] .bg-emerald-50 {
-    background-color: #1c3327 !important;
+    background-color: #21372c !important;
   }
 
   [data-theme='dark'] .border-emerald-100 {
-    border-color: #2f513c !important;
+    border-color: #345441 !important;
   }
 
   [data-theme='dark'] .border-emerald-200 {
-    border-color: #3f664c !important;
+    border-color: #426650 !important;
   }
 
   [data-theme='dark'] .text-emerald-900 {
-    color: #c1e7ce !important;
+    color: #c7e6d1 !important;
   }
 
   [data-theme='dark'] .bg-amber-50 {
-    background-color: #372c1d !important;
+    background-color: #382f22 !important;
   }
 
   [data-theme='dark'] .border-amber-100 {
-    border-color: #574328 !important;
+    border-color: #54442d !important;
   }
 
   [data-theme='dark'] .text-amber-900 {
-    color: #f2d5a6 !important;
+    color: #eed7ae !important;
   }
 }
 
@@ -164,7 +165,7 @@
   }
 
   .paper-grain {
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
   }
 
   .skeleton-shimmer {
@@ -178,7 +179,7 @@
     background: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.32) 50%,
+      rgba(255, 255, 255, 0.28) 50%,
       transparent 100%
     );
     animation: shimmer 1.8s cubic-bezier(0.32, 0.72, 0, 1) infinite;
@@ -188,7 +189,7 @@
     background: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.08) 50%,
+      rgba(255, 255, 255, 0.06) 50%,
       transparent 100%
     );
   }

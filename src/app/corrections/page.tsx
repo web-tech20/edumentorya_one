@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/MotionPrimitives";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
+import { submitOcrCorrection } from "@/app/actions/ai";
 
 type CorrectionStep = "upload" | "analyzing" | "result";
 
@@ -63,23 +64,47 @@ export default function CorrectionsPage() {
     if (step !== "analyzing") return;
     setStageIndex(0);
 
-    const t1 = window.setTimeout(() => setStageIndex(1), 900);
-    const t2 = window.setTimeout(() => setStageIndex(2), 1850);
-    const t3 = window.setTimeout(() => {
-      setStep("result");
-      toast({
-        title: "Analyse terminée (aperçu démo)",
-        description: "Consultez votre note estimée et les points à retravailler.",
-        tone: "success",
-      });
-    }, 2800);
+    let active = true;
 
-    return () => {
+    async function runAnalysis() {
+      const t1 = window.setTimeout(() => {
+        if (active) setStageIndex(1);
+      }, 800);
+      const t2 = window.setTimeout(() => {
+        if (active) setStageIndex(2);
+      }, 1600);
+
+      const fileName = selectedFile?.name || demoFileName || "Copie_Devoir.pdf";
+      const res = await submitOcrCorrection(subject, fileName);
+
+      if (!active) return;
+
       window.clearTimeout(t1);
       window.clearTimeout(t2);
-      window.clearTimeout(t3);
+
+      if (res.ok) {
+        setStep("result");
+        toast({
+          title: "Correction OCR terminée !",
+          description: `Note estimée : ${res.score ?? 15}/20. Enregistré dans vos activités.`,
+          tone: "success",
+        });
+      } else {
+        setStep("upload");
+        toast({
+          title: "Échec de l'analyse",
+          description: res.error,
+          tone: "warning",
+        });
+      }
+    }
+
+    runAnalysis();
+
+    return () => {
+      active = false;
     };
-  }, [step, toast]);
+  }, [step, subject, selectedFile, demoFileName, toast]);
 
   function handleIncomingFile(file: File | undefined) {
     if (!file) return;

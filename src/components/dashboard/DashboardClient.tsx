@@ -135,6 +135,12 @@ export function DashboardClient({
                 <Pencil className="h-3 w-3" />
                 {academicDetails ? "Modifier" : "Compléter mon profil"}
               </button>
+              <Link
+                href="/profil"
+                className="inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold text-petrol/55 transition hover:bg-surface-base hover:text-primary"
+              >
+                Paramètres du compte
+              </Link>
             </div>
           </div>
 
@@ -178,7 +184,7 @@ export function DashboardClient({
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, ease: EASE_FLUID }}
-          className="relative overflow-hidden rounded-[2rem] bg-[#064E55] p-6 text-white shadow-level-2 md:p-10"
+          className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#195E65] via-[#216970] to-[#3B5B6B] p-6 text-white shadow-level-2 md:p-10"
         >
           <div className="relative z-10 grid gap-8 md:grid-cols-[1fr_auto] md:items-center">
             <div className="max-w-2xl">

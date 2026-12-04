@@ -24,15 +24,43 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: {
     default: "EDUMENTORYA ONE — Votre Mentor IA Académique",
     template: "%s · EDUMENTORYA ONE",
   },
   description:
     "Accompagnement personnalisé, correction OCR de devoirs et annales universitaires du Bénin (UAC, EPAC, ENEAM, BAC).",
+  keywords: ["éducation", "Bénin", "IA", "mentorat", "UAC", "EPAC", "ENEAM", "BAC", "annales", "correction OCR"],
+  authors: [{ name: "EDUMENTORYA Team" }],
+  openGraph: {
+    type: "website",
+    locale: "fr_BJ",
+    url: "/",
+    siteName: "EDUMENTORYA ONE",
+    title: "EDUMENTORYA ONE — Votre Mentor IA Académique",
+    description: "La plateforme d'élite pour réussir vos études au Bénin avec l'IA.",
+    images: [
+      {
+        url: "/assets/logo.svg",
+        width: 800,
+        height: 600,
+        alt: "EDUMENTORYA ONE Logo",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "EDUMENTORYA ONE — Votre Mentor IA Académique",
+    description: "Accompagnement personnalisé et annales universitaires du Bénin.",
+    images: ["/assets/logo.svg"],
+  },
   icons: {
     icon: "/assets/logo.svg",
+    shortcut: "/assets/logo.svg",
+    apple: "/assets/logo.svg",
   },
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({

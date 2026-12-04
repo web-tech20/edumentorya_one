@@ -22,6 +22,7 @@ import {
 import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
 import { EASE_FLUID, SPRING_SNAPPY, StaggerGroup, StaggerItem } from "@/components/ui/MotionPrimitives";
+import { upgradeToPremium } from "@/app/actions/billing";
 
 type BillingCycle = "monthly" | "quarterly";
 type MobileOperator = "MTN MoMo" | "Moov Money" | "Celtiis Cash";
@@ -130,7 +131,7 @@ export default function FormulesPage() {
     setCheckoutPlan(plan);
   }
 
-  function handleCheckoutSubmit(e: React.FormEvent) {
+  async function handleCheckoutSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = phone.replace(/\s+/g, "");
     if (!/^[0-9]{8,10}$/.test(cleaned)) {
@@ -143,15 +144,24 @@ export default function FormulesPage() {
     }
 
     setIsProcessing(true);
-    window.setTimeout(() => {
-      setIsProcessing(false);
-      setPaymentSubmitted(true);
+    const result = await upgradeToPremium(cleaned, operator);
+    setIsProcessing(false);
+
+    if (!result.ok) {
       toast({
-        title: "Demande enregistrée (mode aperçu)",
-        description: "Le paiement réel nécessite la configuration FedaPay/Kkiapay côté serveur.",
-        tone: "info",
+        title: "Échec du paiement",
+        description: result.error,
+        tone: "warning",
       });
-    }, 900);
+      return;
+    }
+
+    setPaymentSubmitted(true);
+    toast({
+      title: "Paiement validé avec succès !",
+      description: `Votre formule Premium est désormais active via ${operator}.`,
+      tone: "success",
+    });
   }
 
   return (

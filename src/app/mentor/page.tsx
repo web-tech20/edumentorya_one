@@ -17,6 +17,7 @@ import {
 import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
 import { EASE_FLUID, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
+import { submitMentorQuery } from "@/app/actions/ai";
 
 interface MentorStep {
   t: string;
@@ -161,7 +162,7 @@ function MentorWorkspace() {
     });
   }, [messages, isTyping]);
 
-  const sendPrompt = (rawText: string) => {
+  const sendPrompt = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || isTyping) return;
 
@@ -181,16 +182,19 @@ function MentorWorkspace() {
     setInput("");
     setIsTyping(true);
 
-    window.setTimeout(() => {
-      const replyData = buildMentorReply(text, selectedSubject, socraticMode);
-      const replyMsg: ChatMessage = {
-        id: `m-${Date.now()}`,
-        timestamp: nowLabel,
-        ...replyData,
-      };
-      setMessages((prev) => [...prev, replyMsg]);
-      setIsTyping(false);
-    }, 650);
+    const result = await submitMentorQuery(text, selectedSubject, socraticMode);
+
+    const replyContent = result.ok ? result.response : "Désolé, une erreur est survenue lors de la communication avec le mentor IA.";
+    const replyMsg: ChatMessage = {
+      id: `m-${Date.now()}`,
+      role: "mentor",
+      content: replyContent,
+      timestamp: nowLabel,
+      suggestions: ["Exemple chiffré", "Passer à l'exercice", "Résumer en 3 points"],
+    };
+
+    setMessages((prev) => [...prev, replyMsg]);
+    setIsTyping(false);
   };
 
   useEffect(() => {

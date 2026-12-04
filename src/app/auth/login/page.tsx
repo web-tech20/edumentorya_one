@@ -17,7 +17,6 @@ import {
 import { useRouter } from "next/navigation";
 import { signIn, signInWithGoogle } from "@/app/actions/auth";
 import { Logo } from "@/components/ui/Logo";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import { EASE_FLUID } from "@/components/ui/MotionPrimitives";
 
@@ -80,9 +79,6 @@ export default function LoginPage() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-75"
       />
-      <div className="fixed right-4 top-4 z-20 flex items-center gap-2">
-        <ThemeToggle />
-      </div>
 
       <div className="relative z-10 grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Left Editorial Context Panel */}
@@ -90,7 +86,7 @@ export default function LoginPage() {
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.65, ease: EASE_FLUID }}
-          className="hidden flex-col justify-between rounded-[2rem] bg-[#064E55] p-10 text-white shadow-level-3 lg:flex lg:min-h-[560px]"
+          className="hidden flex-col justify-between rounded-[2rem] bg-gradient-to-br from-[#195E65] via-[#216970] to-[#3B5B6B] p-10 text-white shadow-level-3 lg:flex lg:min-h-[560px]"
         >
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#B8E5D8]">

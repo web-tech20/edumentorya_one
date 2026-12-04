@@ -6,7 +6,7 @@ import { MotionConfig } from "framer-motion";
 import { Sidebar } from "@/components/ui/Sidebar";
 import { TopNav } from "@/components/ui/TopNav";
 
-const APP_ROUTES = ["/dashboard", "/mentor", "/corrections", "/archives", "/formules"];
+const APP_ROUTES = ["/dashboard", "/mentor", "/corrections", "/archives", "/formules", "/profil"];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

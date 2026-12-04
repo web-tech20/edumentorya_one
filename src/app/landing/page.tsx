@@ -16,7 +16,6 @@ import {
   Zap,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import {
   AnimatedProgressBar,
@@ -93,7 +92,6 @@ export default function LandingPage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <ThemeToggle />
             <Link
               href="/auth/login"
               className="hidden min-h-10 items-center gap-2 rounded-full border border-border-subtle bg-surface-canvas/70 px-4 text-xs font-bold text-petrol transition hover:border-primary/40 hover:text-primary sm:inline-flex"

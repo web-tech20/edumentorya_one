@@ -13,7 +13,6 @@ import {
   LogOut,
 } from "lucide-react";
 import { DoubleBezelContainer } from "./DoubleBezelContainer";
-import { ThemeToggle } from "./ThemeToggle";
 import { CommandPalette } from "./CommandPalette";
 import { AcademicProfileModal } from "./AcademicProfileModal";
 import { getAcademicProfile, type AcademicProfileData } from "@/app/actions/profile";
@@ -120,8 +119,6 @@ export const TopNav = () => {
                 ⌘K
               </kbd>
             </button>
-
-            <ThemeToggle />
 
             {/* Notifications Popover */}
             <div ref={notifRef} className="relative">
@@ -234,17 +231,14 @@ export const TopNav = () => {
                       </div>
 
                       <div className="mt-1.5 space-y-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileMenuOpen(false);
-                            setProfileModalOpen(true);
-                          }}
+                        <Link
+                          href="/profil"
+                          onClick={() => setProfileMenuOpen(false)}
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-petrol transition-colors hover:bg-surface-canvas hover:text-primary"
                         >
                           <UserCog className="h-4 w-4 text-primary" />
-                          Profil académique
-                        </button>
+                          Profil & Paramètres
+                        </Link>
                         <Link
                           href="/formules"
                           onClick={() => setProfileMenuOpen(false)}

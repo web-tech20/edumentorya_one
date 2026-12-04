@@ -1,5 +1,6 @@
 'use server';
 
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 
@@ -11,21 +12,24 @@ export type OAuthActionResult =
   | { ok: true; url: string }
   | { ok: false; error: string };
 
+const authSchema = z.object({
+  email: z.string().email('Saisissez une adresse email valide.'),
+  password: z.string().min(8, 'Le mot de passe doit contenir au moins 8 caractères.'),
+});
+
 function readCredentials(formData: FormData):
   | { ok: true; email: string; password: string }
   | { ok: false; error: string } {
   const email = formData.get('email');
   const password = formData.get('password');
 
-  if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    return { ok: false, error: 'Saisissez une adresse email valide.' };
+  const result = authSchema.safeParse({ email, password });
+
+  if (!result.success) {
+    return { ok: false, error: result.error.issues[0].message };
   }
 
-  if (typeof password !== 'string' || password.length < 8) {
-    return { ok: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' };
-  }
-
-  return { ok: true, email: email.trim().toLowerCase(), password };
+  return { ok: true, email: result.data.email.trim().toLowerCase(), password: result.data.password };
 }
 
 function getSiteUrl() {

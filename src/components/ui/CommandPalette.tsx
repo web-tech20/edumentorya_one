@@ -89,6 +89,15 @@ export function CommandPalette({ open, onClose, onOpenProfile }: CommandPaletteP
         action: () => router.push("/formules"),
       },
       {
+        id: "nav-profil",
+        title: "Profil & Paramètres",
+        subtitle: "Compte, nom complet, université et thème clair/sombre",
+        group: "Navigation",
+        icon: UserCog,
+        keywords: "compte email nom theme dark light parametres",
+        action: () => router.push("/profil"),
+      },
+      {
         id: "act-gram",
         title: "Réviser Gram-Schmidt avec le Mentor",
         subtitle: "Lancer une séance guidée d’algèbre linéaire",

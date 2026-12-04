@@ -12,6 +12,7 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  UserCog,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -25,6 +26,7 @@ const navItems = [
   { icon: ClipboardCheck, label: "Corrections", href: "/corrections" },
   { icon: Library, label: "Annales", href: "/archives" },
   { icon: Sigma, label: "Formules", href: "/formules" },
+  { icon: UserCog, label: "Profil", href: "/profil" },
 ];
 
 export const Sidebar = () => {

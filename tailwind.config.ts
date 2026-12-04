@@ -41,7 +41,7 @@ const config: Config = {
         "signature-gradient":
           "linear-gradient(135deg, rgb(var(--color-gradient-start)) 0%, rgb(var(--color-gradient-end)) 100%)",
         "mesh-radial":
-          "radial-gradient(at 15% 15%, rgba(1, 95, 103, 0.14) 0px, transparent 55%), radial-gradient(at 85% 20%, rgba(130, 68, 126, 0.12) 0px, transparent 50%)",
+          "radial-gradient(at 15% 15%, rgba(28, 110, 117, 0.09) 0px, transparent 58%), radial-gradient(at 85% 20%, rgba(142, 92, 138, 0.08) 0px, transparent 52%)",
       },
       fontFamily: {
         sans: ["var(--font-jakarta)", "system-ui", "sans-serif"],
@@ -66,11 +66,11 @@ const config: Config = {
       },
       boxShadow: {
         "level-1":
-          "0 2px 8px -2px rgba(2, 65, 84, 0.06), 0 1px 4px -1px rgba(2, 65, 84, 0.04)",
+          "0 2px 8px -2px rgba(28, 74, 88, 0.05), 0 1px 4px -1px rgba(28, 74, 88, 0.03)",
         "level-2":
-          "0 10px 28px -6px rgba(2, 65, 84, 0.10), 0 4px 10px -2px rgba(2, 65, 84, 0.05)",
-        "level-3": "0 24px 48px -12px rgba(2, 65, 84, 0.18)",
-        "ai-glow": "0 10px 36px -6px rgba(130, 68, 126, 0.24)",
+          "0 10px 26px -6px rgba(28, 74, 88, 0.08), 0 4px 10px -2px rgba(28, 74, 88, 0.04)",
+        "level-3": "0 22px 44px -12px rgba(28, 74, 88, 0.14)",
+        "ai-glow": "0 10px 32px -6px rgba(142, 92, 138, 0.18)",
       },
       transitionTimingFunction: {
         fluid: "cubic-bezier(0.22, 1, 0.36, 1)",

@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { getSupabasePublicConfig, isSupabaseConfigured } from '@/lib/supabase/config';
 import type { Database } from '@/lib/supabase/database.types';
 
-const protectedRoutes = ['/dashboard', '/mentor', '/corrections', '/archives', '/formules'];
+const protectedRoutes = ['/dashboard', '/mentor', '/corrections', '/archives', '/formules', '/profil'];
 
 export async function proxy(request: NextRequest) {
   const isProtectedRoute = protectedRoutes.some((route) =>
@@ -61,5 +61,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/mentor/:path*', '/corrections/:path*', '/archives/:path*', '/formules/:path*'],
+  matcher: ['/dashboard/:path*', '/mentor/:path*', '/corrections/:path*', '/archives/:path*', '/formules/:path*', '/profil/:path*'],
 };
