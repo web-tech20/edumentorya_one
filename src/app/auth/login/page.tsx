@@ -155,7 +155,13 @@ export default function LoginPage() {
               onClick={handleGoogleSignIn}
               className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border-subtle bg-surface-canvas/50 px-4 text-sm font-semibold text-petrol transition hover:border-primary/35 hover:bg-surface-canvas disabled:cursor-wait disabled:opacity-60"
             >
-              <Chrome className="h-4 w-4 text-primary" /> Continuer avec Google
+              <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.19v3.15C3.17 21.32 7.23 24 12 24z"/>
+                <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.19C.43 8.1 0 9.8 0 12s.43 3.9 1.19 5.42l4.09-3.15z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.68 1.19 6.58l4.09 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+              </svg>
+              Continuer avec Google
             </button>
 
             <div className="my-6 flex items-center gap-3 text-xs text-petrol/45">
