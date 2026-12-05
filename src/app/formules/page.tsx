@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import { IslandButton } from "@/components/ui/IslandButton";
@@ -18,14 +18,18 @@ import {
   ChevronDown,
   X,
   CheckCircle2,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
 import { EASE_FLUID, SPRING_SNAPPY, StaggerGroup, StaggerItem } from "@/components/ui/MotionPrimitives";
-import { upgradeToPremium } from "@/app/actions/billing";
+import { initiateTalyPayPayment, checkTalyPayStatus } from "@/app/actions/billing";
 
 type BillingCycle = "monthly" | "quarterly";
 type MobileOperator = "MTN MoMo" | "Moov Money" | "Celtiis Cash";
+type PaymentStep = "input" | "pending_ussd" | "success" | "failed";
 
 interface PlanItem {
   id: string;
@@ -90,16 +94,16 @@ const plans: PlanItem[] = [
 
 const faqs = [
   {
-    q: "Comment fonctionne le paiement par Mobile Money ?",
-    a: "Une fois l'agrégateur local (FedaPay ou Kkiapay) configuré, vous saisissez votre numéro béninois (+229), validez le code USSD sur votre téléphone, et votre formule s'active automatiquement.",
+    q: "Comment fonctionne le paiement par Mobile Money (TalyPay) ?",
+    a: "Lorsque vous soumettez votre numéro béninois (+229), une requête USSD sécurisée est envoyée sur votre téléphone. Saisissez votre code PIN secret Mobile Money sur votre mobile pour valider le paiement.",
+  },
+  {
+    q: "Mon compte passe-t-il en Premium immédiatement ?",
+    a: "Le compte est automatiquement activé au statut Premium dès que TalyPay reçoit la confirmation de la saisie de votre code PIN.",
   },
   {
     q: "Puis-je annuler l’abonnement Premium à tout moment ?",
-    a: "Oui, la formule est sans engagement. Vous conservez l'accès Premium jusqu'à la fin de la période payée.",
-  },
-  {
-    q: "Les corrections OCR fonctionnent-elles sur des photos de cahier ?",
-    a: "Oui, l'analyse reconnaît les équations mathématiques, schémas et paragraphes rédigés à la main sur feuille blanche ou quadrillée.",
+    a: "Oui, la formule est sans engagement. Vous conservez l'accès Premium pendant toute la période réglée.",
   },
 ];
 
@@ -113,9 +117,14 @@ export default function FormulesPage() {
   const [checkoutPlan, setCheckoutPlan] = useState<PlanItem | null>(null);
   const [operator, setOperator] = useState<MobileOperator>("MTN MoMo");
   const [phone, setPhone] = useState("");
+  const [paymentStep, setPaymentStep] = useState<PaymentStep>("input");
+  const [paymentRef, setPaymentRef] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentSubmitted, setPaymentSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [pollAttempt, setPollAttempt] = useState(0);
+
+  const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   function handleSelectPlan(plan: PlanItem) {
     if (plan.monthlyPrice === 0) {
@@ -126,8 +135,11 @@ export default function FormulesPage() {
       });
       return;
     }
-    setPaymentSubmitted(false);
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    setPaymentStep("input");
     setPhone("");
+    setErrorMessage("");
+    setPaymentRef("");
     setCheckoutPlan(plan);
   }
 
@@ -144,25 +156,83 @@ export default function FormulesPage() {
     }
 
     setIsProcessing(true);
-    const result = await upgradeToPremium(cleaned, operator);
+    setErrorMessage("");
+
+    const initResult = await initiateTalyPayPayment(cleaned, operator);
     setIsProcessing(false);
 
-    if (!result.ok) {
+    if (!initResult.ok) {
       toast({
-        title: "Échec du paiement",
-        description: result.error,
+        title: "Échec de l’initiation",
+        description: initResult.error,
         tone: "warning",
       });
+      setErrorMessage(initResult.error);
       return;
     }
 
-    setPaymentSubmitted(true);
+    setPaymentRef(initResult.paymentRef);
+    setPaymentStep("pending_ussd");
+    setPollAttempt(0);
+
     toast({
-      title: "Paiement validé avec succès !",
-      description: `Votre formule Premium est désormais active via ${operator}.`,
-      tone: "success",
+      title: "Demande USSD envoyée !",
+      description: `Validez la demande sur votre téléphone (${operator}).`,
+      tone: "info",
     });
   }
+
+  // Polling loop to check TalyPay payment completion
+  useEffect(() => {
+    if (paymentStep !== "pending_ussd" || !paymentRef) return;
+
+    let active = true;
+
+    async function checkStatusLoop() {
+      const res = await checkTalyPayStatus(paymentRef, operator, phone);
+
+      if (!active) return;
+
+      if (res.ok && res.status === "successful") {
+        setPaymentStep("success");
+        toast({
+          title: "Paiement réussi !",
+          description: `Votre compte est désormais actif en formule Premium (${operator}).`,
+          tone: "success",
+        });
+        return;
+      }
+
+      if (!res.ok && res.status === "failed") {
+        setPaymentStep("failed");
+        setErrorMessage(res.error || "Paiement non confirmé ou annulé sur votre téléphone.");
+        toast({
+          title: "Paiement non validé",
+          description: res.error,
+          tone: "warning",
+        });
+        return;
+      }
+
+      // If still pending, poll again in 3 seconds (up to 40 attempts / 2 minutes)
+      setPollAttempt((prev) => {
+        if (prev >= 40) {
+          setPaymentStep("failed");
+          setErrorMessage("Délai d'attente dépassé. Veuillez réétayer.");
+          return prev;
+        }
+        pollTimerRef.current = setTimeout(checkStatusLoop, 3000);
+        return prev + 1;
+      });
+    }
+
+    pollTimerRef.current = setTimeout(checkStatusLoop, 2500);
+
+    return () => {
+      active = false;
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    };
+  }, [paymentStep, paymentRef, operator, phone, toast]);
 
   return (
     <PageTransition>
@@ -282,15 +352,19 @@ export default function FormulesPage() {
                   </div>
 
                   <div className="mt-8 space-y-3 pt-4">
-                    <IslandButton
-                      variant={plan.featured ? "secondary" : "primary"}
-                      size="lg"
-                      className="w-full"
-                      icon={ChevronRight}
+                    <button
+                      type="button"
                       onClick={() => handleSelectPlan(plan)}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-3 rounded-full px-6 py-3.5 text-xs font-bold uppercase tracking-[0.11em] text-white transition-all shadow-level-1 hover:shadow-level-2",
+                        plan.featured ? "bg-signature-gradient" : "bg-primary hover:bg-primary-dark"
+                      )}
                     >
-                      {plan.monthlyPrice === 0 ? "Formule active" : "Activer"}
-                    </IslandButton>
+                      <span>{plan.monthlyPrice === 0 ? "Formule active" : "Activer"}</span>
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </span>
+                    </button>
                     <p className="text-center text-[10px] font-bold uppercase tracking-[0.16em] text-petrol/40">
                       {plan.monthlyPrice === 0
                         ? "Sans carte bancaire"
@@ -329,21 +403,11 @@ export default function FormulesPage() {
                       )}
                     />
                   </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: EASE_FLUID }}
-                        className="overflow-hidden"
-                      >
-                        <p className="border-t border-border-subtle/70 px-5 py-4 text-xs leading-relaxed text-petrol/70 md:text-sm">
-                          {item.a}
-                        </p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                  {isOpen && (
+                    <div className="border-t border-border-subtle px-5 py-4 text-xs font-medium leading-relaxed text-petrol/70">
+                      {item.a}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -357,7 +421,7 @@ export default function FormulesPage() {
             <div className="h-px w-10 bg-border-subtle" />
           </div>
           <p className="text-center text-[10px] font-bold uppercase leading-loose tracking-widest text-petrol/45">
-            Paiement sécurisé Mobile Money · Activation instantanée
+            Paiement sécurisé Mobile Money via TalyPay · Activation automatique
             <br />
             EDUMENTORYA ONE
           </p>
@@ -392,7 +456,7 @@ export default function FormulesPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-primary">
-                      <Smartphone className="h-3 w-3" /> Mobile Money Bénin
+                      <Smartphone className="h-3.5 w-3.5" /> Mobile Money TalyPay
                     </span>
                     <h2 id="checkout-title" className="mt-2 font-poppins text-xl font-bold text-petrol">
                       Activer {checkoutPlan.name}
@@ -408,7 +472,7 @@ export default function FormulesPage() {
                   </button>
                 </div>
 
-                {!paymentSubmitted ? (
+                {paymentStep === "input" && (
                   <form onSubmit={handleCheckoutSubmit} className="mt-5 space-y-4">
                     <div className="flex items-center justify-between rounded-2xl bg-surface-canvas p-4">
                       <span className="text-xs font-semibold text-petrol/70">Montant à régler</span>
@@ -456,10 +520,16 @@ export default function FormulesPage() {
                       />
                     </label>
 
+                    {errorMessage && (
+                      <div className="rounded-xl bg-red-500/10 p-3 text-xs font-semibold text-red-600">
+                        {errorMessage}
+                      </div>
+                    )}
+
                     <div className="flex items-start gap-2 rounded-xl bg-secondary/[0.07] p-3 text-[11px] leading-relaxed text-petrol/75">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
                       <span>
-                        Paiement sécurisé via Mobile Money ({operator}). Validez la requête USSD sur votre téléphone.
+                        Une demande USSD sera envoyée sur votre téléphone {operator}. Vous saisirez votre code secret pour autoriser le prélèvement.
                       </span>
                     </div>
 
@@ -470,26 +540,90 @@ export default function FormulesPage() {
                       icon={ChevronRight}
                       isLoading={isProcessing}
                     >
-                      {isProcessing ? "Initialisation…" : "Confirmer la demande"}
+                      {isProcessing ? "Initialisation…" : "Confirmer et Payer"}
                     </IslandButton>
                   </form>
-                ) : (
+                )}
+
+                {paymentStep === "pending_ussd" && (
+                  <div className="mt-6 space-y-6 text-center">
+                    <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }}
+                        className="absolute inset-0 rounded-full border-4 border-primary/20 border-t-primary"
+                      />
+                      <Smartphone className="h-6 w-6 text-primary" />
+                    </div>
+
+                    <div>
+                      <h3 className="font-poppins text-lg font-bold text-petrol">
+                        Validez le paiement sur votre mobile
+                      </h3>
+                      <p className="mt-2 text-xs leading-relaxed text-petrol/70">
+                        Une invite USSD a été envoyée sur le{" "}
+                        <span className="font-mono font-bold text-petrol">{phone}</span> ({operator}).
+                        Veuillez saisir votre code PIN secret sur votre téléphone.
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs font-medium text-petrol/80">
+                      <p className="font-semibold text-primary">En attente de confirmation TalyPay…</p>
+                      <p className="mt-1 text-[11px] text-petrol/55">
+                        Tentative {pollAttempt}/40 · Le statut se mettra à jour automatiquement dès la saisie de votre PIN.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentStep("input")}
+                      className="text-xs font-semibold text-petrol/55 underline hover:text-petrol"
+                    >
+                      Annuler et changer de numéro
+                    </button>
+                  </div>
+                )}
+
+                {paymentStep === "success" && (
                   <div className="mt-6 space-y-5 text-center">
                     <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
                       <CheckCircle2 className="h-7 w-7" />
                     </span>
                     <div>
                       <h3 className="font-poppins text-lg font-bold text-petrol">
-                        Demande prête sur {operator}
+                        Paiement confirmé avec succès !
                       </h3>
                       <p className="mt-1.5 text-xs leading-relaxed text-petrol/65">
-                        Paiement initié avec succès pour le numéro{" "}
-                        <span className="font-mono font-bold text-petrol">{phone}</span>. Votre compte a été mis à jour en formule Premium.
+                        Votre formule Premium est désormais active via {operator}. Profitez de l'accès illimité au Mentor IA et aux annales.
                       </p>
                     </div>
                     <IslandButton className="w-full" onClick={() => setCheckoutPlan(null)}>
-                      Fermer
+                      Découvrir mes accès Premium
                     </IslandButton>
+                  </div>
+                )}
+
+                {paymentStep === "failed" && (
+                  <div className="mt-6 space-y-5 text-center">
+                    <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
+                      <AlertCircle className="h-7 w-7" />
+                    </span>
+                    <div>
+                      <h3 className="font-poppins text-lg font-bold text-petrol">
+                        Paiement non effectué
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-petrol/65">
+                        {errorMessage || "Le paiement n'a pas pu être confirmé sur votre téléphone."}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <IslandButton variant="outline" className="flex-1" onClick={() => setCheckoutPlan(null)}>
+                        Fermer
+                      </IslandButton>
+                      <IslandButton variant="primary" className="flex-1" icon={RefreshCw} onClick={() => setPaymentStep("input")}>
+                        Réessayer
+                      </IslandButton>
+                    </div>
                   </div>
                 )}
               </div>
