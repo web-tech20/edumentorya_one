@@ -7,11 +7,11 @@ import {
   ArrowLeft,
   ArrowRight,
   Chrome,
+  GraduationCap,
   Eye,
   EyeOff,
   LockKeyhole,
   Mail,
-  Sparkles,
   CheckCircle2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -90,7 +90,7 @@ export default function LoginPage() {
         >
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#B8E5D8]">
-              <Sparkles className="h-3 w-3" /> Sanctuaire académique
+              <GraduationCap className="h-3.5 w-3.5" /> Sanctuaire académique
             </div>
             <h2 className="mt-6 font-poppins text-3xl font-bold leading-tight">
               Reprenez vos révisions là où vous les avez laissées.

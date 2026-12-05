@@ -8,7 +8,7 @@ import { Logo } from "@/components/ui/Logo";
 import { cn } from "@/lib/utils";
 import {
   Send,
-  Sparkles,
+  Brain,
   Copy,
   Check,
   RotateCcw,
@@ -464,7 +464,7 @@ function MentorWorkspace() {
                     : "border border-border-subtle bg-surface-canvas text-secondary hover:border-secondary/40"
                 )}
               >
-                {socraticMode ? <Lightbulb className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+                {socraticMode ? <Lightbulb className="h-5 w-5" /> : <Brain className="h-5 w-5" />}
               </motion.button>
             </div>
           </form>

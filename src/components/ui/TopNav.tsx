@@ -6,7 +6,7 @@ import {
   Bell,
   UserCircle,
   Search,
-  Sparkles,
+  Award,
   CheckCheck,
   UserCog,
   Crown,
@@ -245,7 +245,7 @@ export const TopNav = () => {
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-petrol transition-colors hover:bg-surface-canvas hover:text-secondary"
                         >
                           {isPremium ? (
-                            <Sparkles className="h-4 w-4 text-secondary" />
+                            <Award className="h-4 w-4 text-secondary" />
                           ) : (
                             <Crown className="h-4 w-4 text-secondary" />
                           )}

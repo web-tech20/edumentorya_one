@@ -17,7 +17,7 @@ import {
   Pencil,
   Play,
   RotateCcw,
-  Sparkles,
+  Award,
   Timer,
   TrendingUp,
 } from "lucide-react";
@@ -151,7 +151,7 @@ export function DashboardClient({
               className="flex items-center gap-3 rounded-[14px] px-4 py-2.5"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
-                <Sparkles className="h-4 w-4" />
+                <Award className="h-4 w-4" />
               </span>
               <div>
                 <p className="text-xs font-bold text-petrol">

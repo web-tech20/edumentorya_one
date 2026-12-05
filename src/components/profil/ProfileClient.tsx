@@ -16,7 +16,7 @@ import {
   Mail,
   Palette,
   ShieldCheck,
-  Sparkles,
+  Award,
   User,
 } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
@@ -151,7 +151,7 @@ export function ProfileClient({ account, formattedCreatedAt }: ProfileClientProp
                           : "bg-primary/10 text-primary"
                       )}
                     >
-                      <Sparkles className="h-3 w-3" />
+                      <Award className="h-3 w-3" />
                       {isPremium ? "Premium" : "Formule Gratuite"}
                     </span>
                     {account.emailConfirmed && (
@@ -210,7 +210,7 @@ export function ProfileClient({ account, formattedCreatedAt }: ProfileClientProp
                     href="/formules"
                     className="flex min-h-10 w-full items-center justify-center gap-2 rounded-full border border-secondary/25 bg-secondary/[0.08] px-4 text-xs font-bold uppercase tracking-widest text-secondary transition hover:bg-secondary hover:text-white"
                   >
-                    <Sparkles className="h-3.5 w-3.5" /> Passer à Premium (1 000 FCFA)
+                    <Award className="h-3.5 w-3.5" /> Passer à Premium (1 000 FCFA)
                   </Link>
                 </div>
               )}

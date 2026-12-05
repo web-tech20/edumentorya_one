@@ -7,7 +7,7 @@ import { IslandButton } from "@/components/ui/IslandButton";
 import { cn } from "@/lib/utils";
 import {
   Check,
-  Sparkles,
+  Award,
   GraduationCap,
   Bookmark,
   Zap,
@@ -68,7 +68,7 @@ const plans: PlanItem[] = [
       "Toutes les annales & corrigés types",
       "Exportation des fiches de révision",
     ],
-    icon: Sparkles,
+    icon: Award,
     featured: true,
   },
   {

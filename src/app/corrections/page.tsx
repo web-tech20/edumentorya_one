@@ -9,7 +9,6 @@ import {
   UploadCloud,
   FileText,
   Camera,
-  Sparkles,
   AlertCircle,
   CheckCircle2,
   Brain,
@@ -339,7 +338,7 @@ export default function CorrectionsPage() {
                         <div className="flex flex-wrap justify-center gap-3">
                           <IslandButton
                             variant="secondary"
-                            icon={Sparkles}
+                            icon={FileCheck2}
                             onClick={() => setStep("analyzing")}
                           >
                             Lancer la correction
@@ -366,7 +365,7 @@ export default function CorrectionsPage() {
               <div className="space-y-5 md:col-span-4">
                 <DoubleBezelContainer className="space-y-4 p-6">
                   <div className="flex items-center gap-2.5 text-secondary">
-                    <Sparkles className="h-4 w-4" />
+                    <FileText className="h-4 w-4" />
                     <h4 className="text-xs font-bold uppercase tracking-widest">Fonctionnement</h4>
                   </div>
                   <ul className="space-y-3.5">
@@ -415,7 +414,7 @@ export default function CorrectionsPage() {
                     transition={{ repeat: Infinity, duration: 1.6, ease: "linear" }}
                     className="absolute inset-0 rounded-full border-4 border-primary/15 border-t-primary"
                   />
-                  <Sparkles className="h-7 w-7 text-secondary" />
+                  <FileCheck2 className="h-7 w-7 text-secondary" />
                 </div>
 
                 <div className="text-center">
@@ -558,7 +557,7 @@ export default function CorrectionsPage() {
                     <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-6">
                       <IslandButton
                         variant="secondary"
-                        icon={Sparkles}
+                        icon={Brain}
                         onClick={() =>
                           router.push(
                             `/mentor?topic=${encodeURIComponent(

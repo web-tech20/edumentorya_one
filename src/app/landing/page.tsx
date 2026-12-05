@@ -12,7 +12,7 @@ import {
   ClipboardCheck,
   GraduationCap,
   Library,
-  Sparkles,
+  Compass,
   Zap,
 } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
@@ -269,7 +269,7 @@ export default function LandingPage() {
                     })}
                   </div>
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-secondary">
-                    <Sparkles className="h-3 w-3" /> Aperçu direct
+                    <Compass className="h-3.5 w-3.5" /> Aperçu direct
                   </span>
                 </div>
 
