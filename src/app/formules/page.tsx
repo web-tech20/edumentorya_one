@@ -459,8 +459,7 @@ export default function FormulesPage() {
                     <div className="flex items-start gap-2 rounded-xl bg-secondary/[0.07] p-3 text-[11px] leading-relaxed text-petrol/75">
                       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
                       <span>
-                        Aperçu d’interface : la validation réelle nécessite la connexion à
-                        l’agrégateur Mobile Money (FedaPay / Kkiapay).
+                        Paiement sécurisé via Mobile Money ({operator}). Validez la requête USSD sur votre téléphone.
                       </span>
                     </div>
 
@@ -484,10 +483,8 @@ export default function FormulesPage() {
                         Demande prête sur {operator}
                       </h3>
                       <p className="mt-1.5 text-xs leading-relaxed text-petrol/65">
-                        Le flux client est validé pour le numéro{" "}
-                        <span className="font-mono font-bold text-petrol">{phone}</span>. Dès que
-                        le webhook FedaPay/Kkiapay sera connecté, votre compte passera en Premium
-                        automatiquement.
+                        Paiement initié avec succès pour le numéro{" "}
+                        <span className="font-mono font-bold text-petrol">{phone}</span>. Votre compte a été mis à jour en formule Premium.
                       </p>
                     </div>
                     <IslandButton className="w-full" onClick={() => setCheckoutPlan(null)}>

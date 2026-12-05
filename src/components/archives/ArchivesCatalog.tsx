@@ -345,17 +345,12 @@ export function ArchivesCatalog({ initialArchives }: ArchivesCatalogProps) {
               Aucune annale disponible dans la base de données
             </p>
             <p className="mt-1.5 text-sm text-petrol/60">
-              Ajoutez de nouvelles épreuves via l'interface Admin pour alimenter le catalogue.
+              Veuillez réessayer ultérieurement ou réinitialiser vos filtres de recherche.
             </p>
-            <div className="mt-5 flex justify-center gap-3">
+            <div className="mt-5 flex justify-center">
               <IslandButton variant="outline" icon={RotateCcw} onClick={resetFilters}>
                 Réinitialiser les filtres
               </IslandButton>
-              <Link href="/admin/archives">
-                <IslandButton variant="primary" icon={ShieldPlus}>
-                  Aller à l'Admin
-                </IslandButton>
-              </Link>
             </div>
           </DoubleBezelContainer>
         )}
