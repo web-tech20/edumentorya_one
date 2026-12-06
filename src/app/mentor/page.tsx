@@ -179,13 +179,23 @@ function MentorWorkspace() {
 
     const result = await submitMentorQuery(text, selectedSubject, socraticMode);
 
-    const replyContent = result.ok ? result.response : "Désolé, une erreur est survenue lors de la communication avec le mentor IA.";
+    if (!result.ok && result.error) {
+      toast({
+        title: "Erreur Groq API",
+        description: result.error,
+        tone: "warning",
+      });
+    }
+
+    const replyContent = result.ok
+      ? result.response
+      : (result.error || "Désolé, une erreur est survenue lors de la communication avec le mentor IA.");
     const replyMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "mentor",
       content: replyContent,
       timestamp: nowLabel,
-      suggestions: ["Exemple chiffré", "Passer à l'exercice", "Résumer en 3 points"],
+      suggestions: ["Exemple pratique", "Passer à l'exercice", "Résumer en 3 points"],
     };
 
     setMessages((prev) => [...prev, replyMsg]);

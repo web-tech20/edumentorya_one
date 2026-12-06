@@ -60,7 +60,6 @@ export const metadata: Metadata = {
     shortcut: "/assets/logo.svg",
     apple: "/assets/logo.svg",
   },
-  manifest: "/manifest.json",
 };
 
 export default function RootLayout({
