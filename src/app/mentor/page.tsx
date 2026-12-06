@@ -34,15 +34,18 @@ interface ChatMessage {
   timestamp: string;
 }
 
-const subjects = [
-  "Algèbre",
-  "Analyse",
-  "Algorithmique",
-  "Physique",
-  "Philosophie",
+const domains = [
+  "Mon Domaine Profil",
+  "Droit & Politiques",
+  "Médecine & Santé",
+  "Informatique",
+  "Génie Civil",
+  "Économie & Gestion",
+  "Maths & Physiques",
+  "Lettres & Philo",
 ] as const;
 
-type Subject = (typeof subjects)[number];
+type Subject = (typeof domains)[number];
 
 const initialMessages: ChatMessage[] = [
   {
@@ -85,16 +88,13 @@ function buildMentorReply(
   if (lower.includes("exercice") || lower.includes("sujet")) {
     return {
       role: "mentor",
-      content: `Voici un exercice type ${subject} (niveau partiel S3 UAC/EPAC) pour tester votre maîtrise :`,
-      formula:
-        subject === "Algorithmique"
-          ? "Soit G = (V, E) avec |V| = 6. Appliquez Dijkstra depuis S₀."
-          : "Soit E = ℝ₂[X] muni de ⟨P, Q⟩ = ∫₀¹ P(t)Q(t) dt. Orthonormalisez (1, X).",
+      content: `Voici un exercice d’application en ${subject} pour tester votre maîtrise :`,
+      formula: "Domaine : " + subject,
       steps: [
-        { t: "Consigne A", c: "Calculez le premier vecteur unitaire e₀ en justifiant la norme." },
-        { t: "Consigne B", c: "Déduisez e₁ orthogonal à e₀, puis écrivez votre réponse ici pour correction." },
+        { t: "Consigne A", c: "Identifiez les concepts et postulats clés du cours." },
+        { t: "Consigne B", c: "Rédigez la première étape de votre réponse." },
       ],
-      suggestions: ["Donner un indice", "Voir le corrigé complet", "Changer de matière"],
+      suggestions: ["Donner un indice", "Voir le corrigé complet", "Changer de domaine"],
     };
   }
 
@@ -109,44 +109,39 @@ function buildMentorReply(
         },
         {
           t: "Question 2 · Première étape",
-          c: "Essayez d’écrire la première ligne de votre calcul, je vous valide immédiatement.",
+          c: "Essayez d’écrire la première ligne de votre réponse, je vous valide immédiatement.",
         },
       ],
-      suggestions: ["Exemple chiffré", "Donner un indice", "Passer en explication directe"],
+      suggestions: ["Exemple pratique", "Donner un indice", "Passer en explication directe"],
     };
   }
 
   return {
     role: "mentor",
     content: `Voici une méthode claire et structurée en ${subject} pour aborder « ${prompt} » :`,
-    formula:
-      subject === "Physique"
-        ? "Δφ = (2π / λ) · δ   |   E(x, t) = E₀ cos(ωt − kx)"
-        : subject === "Algorithmique"
-          ? "T(n) = a·T(n/b) + f(n)  ⇒  Théorème Master"
-          : "u₁ = v₁ / ‖v₁‖  ·  wₖ = vₖ − ∑ ⟨vₖ, uᵢ⟩uᵢ",
+    formula: "Cadre d'analyse : " + subject,
     steps: [
       {
         t: "Étape 1 · Poser le cadre",
-        c: "Identifiez l’espace de travail, les hypothèses de continuité ou de dimension finie.",
+        c: "Identifiez le contexte théorique et les définitions de base.",
       },
       {
-        t: "Étape 2 · Appliquer le noyau",
-        c: "Déroulez la formule pivot en conservant une notation explicite à chaque ligne.",
+        t: "Étape 2 · Démonstration",
+        c: "Déroulez l'argumentation ou la méthode usuelle.",
       },
       {
-        t: "Étape 3 · Contrôle final",
-        c: "Vérifiez la cohérence des unités, des bornes ou des produits scalaires nuls.",
+        t: "Étape 3 · Synthèse",
+        c: "Vérifiez la cohérence globale et la rigueur de votre conclusion.",
       },
     ],
-    suggestions: ["Exemple chiffré", "Passer à l'exercice", "Résumer en 3 points"],
+    suggestions: ["Exemple pratique", "Passer à l'exercice", "Résumer en 3 points"],
   };
 }
 
 function MentorWorkspace() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [selectedSubject, setSelectedSubject] = useState<Subject>("Algèbre");
+  const [selectedSubject, setSelectedSubject] = useState<Subject>("Mon Domaine Profil");
   const [socraticMode, setSocraticMode] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
@@ -259,8 +254,8 @@ function MentorWorkspace() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-border-subtle bg-surface-base px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-petrol/50 sm:inline-flex">
-              Mode Démo Interactive
+            <span className="hidden rounded-full border border-border-subtle bg-surface-base px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-primary/80 sm:inline-flex">
+              Toutes Disciplines & Filières
             </span>
             <button
               type="button"
@@ -274,15 +269,15 @@ function MentorWorkspace() {
           </div>
         </header>
 
-        {/* Subject Pills */}
+        {/* Domain Pills */}
         <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-          {subjects.map((subject) => {
-            const active = selectedSubject === subject;
+          {domains.map((domain) => {
+            const active = selectedSubject === domain;
             return (
               <button
-                key={subject}
+                key={domain}
                 type="button"
-                onClick={() => setSelectedSubject(subject)}
+                onClick={() => setSelectedSubject(domain)}
                 className={cn(
                   "relative shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
                   active ? "text-white" : "bg-surface-base text-petrol/65 hover:text-petrol"
@@ -295,7 +290,7 @@ function MentorWorkspace() {
                     className="absolute inset-0 rounded-full bg-primary shadow-level-1"
                   />
                 )}
-                <span className="relative z-10">{subject}</span>
+                <span className="relative z-10">{domain}</span>
               </button>
             );
           })}

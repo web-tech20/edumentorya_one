@@ -36,7 +36,15 @@ const pipelineStages = [
   "Calcul du barème formatif et rédaction du corrigé",
 ];
 
-const subjectPresets = ["Mathématiques", "Physique", "Algorithmique", "Philosophie"] as const;
+const subjectPresets = [
+  "Droit & Politiques",
+  "Médecine & Santé",
+  "Informatique & Réseaux",
+  "Génie Civil & Ingénierie",
+  "Économie & Gestion",
+  "Mathématiques & Sciences",
+  "Lettres & Philosophie",
+] as const;
 
 export default function CorrectionsPage() {
   const router = useRouter();
@@ -45,7 +53,7 @@ export default function CorrectionsPage() {
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<CorrectionStep>("upload");
-  const [subject, setSubject] = useState<(typeof subjectPresets)[number]>("Mathématiques");
+  const [subject, setSubject] = useState<(typeof subjectPresets)[number]>("Informatique & Réseaux");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [demoFileName, setDemoFileName] = useState<string | null>(null);
