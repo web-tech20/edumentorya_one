@@ -9,23 +9,22 @@ interface ChatMessageContentProps {
 export function ChatMessageContent({ content }: ChatMessageContentProps) {
   if (!content) return null;
 
-  // Process and render Markdown + KaTeX LaTeX math blocks
-  const htmlContent = parseMarkdownAndLatex(content);
+  const htmlContent = parseAdvancedMarkdownAndLatex(content);
 
   return (
     <div
-      className="prose prose-sm md:prose-base dark:prose-invert max-w-none text-xs md:text-sm leading-relaxed text-petrol space-y-3"
+      className="prose prose-sm md:prose-base dark:prose-invert max-w-none text-xs md:text-sm leading-relaxed text-petrol space-y-3.5"
       dangerouslySetInnerHTML={{ __html: htmlContent }}
     />
   );
 }
 
-function parseMarkdownAndLatex(rawText: string): string {
+function parseAdvancedMarkdownAndLatex(rawText: string): string {
   if (!rawText) return "";
 
   let text = rawText;
 
-  // 1. Render Block Math ($$...$$ or \[...\] or \boxed{...})
+  // 1. Render Display Math ($$...$$ or \[...\])
   text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
     try {
       const rendered = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
@@ -44,6 +43,7 @@ function parseMarkdownAndLatex(rawText: string): string {
     }
   });
 
+  // \boxed{...}
   text = text.replace(/\\boxed\{([\s\S]*?)\}/g, (_, math) => {
     try {
       const rendered = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
@@ -70,7 +70,7 @@ function parseMarkdownAndLatex(rawText: string): string {
     }
   });
 
-  // 3. Process Markdown Lines (Headers, Lists, Tables, Paragraphs)
+  // 3. Process blocks (Tables, Headers, Lists, Paragraphs)
   const lines = text.split("\n");
   let inTable = false;
   let tableHtml = "";
@@ -86,11 +86,11 @@ function parseMarkdownAndLatex(rawText: string): string {
         inTable = true;
         tableHtml = '<div class="my-4 overflow-x-auto"><table class="w-full border-collapse border border-border-subtle text-xs md:text-sm">';
       }
-      const cells = trimmed.split("|").slice(1, -1).map(c => c.trim());
+      const cells = trimmed.split("|").slice(1, -1).map(c => parseInlineFormatting(c.trim()));
       const isHeader = lines[i + 1]?.includes("---");
       if (isHeader) {
         tableHtml += `<tr class="bg-surface-canvas font-bold border-b border-border-subtle">${cells.map(c => `<th class="px-3 py-2 text-left border-r border-border-subtle">${c}</th>`).join("")}</tr>`;
-        i++; // skip separator line
+        i++; // skip separator
         continue;
       } else {
         tableHtml += `<tr class="border-b border-border-subtle hover:bg-surface-canvas/50">${cells.map(c => `<td class="px-3 py-2 border-r border-border-subtle">${c}</td>`).join("")}</tr>`;
@@ -110,21 +110,27 @@ function parseMarkdownAndLatex(rawText: string): string {
 
     // Headings
     if (trimmed.startsWith("### ")) {
-      processedLines.push(`<h4 class="font-poppins text-xs md:text-sm font-bold text-primary mt-3 mb-1">${escapeHtml(trimmed.replace("### ", ""))}</h4>`);
+      processedLines.push(`<h4 class="font-poppins text-xs md:text-sm font-bold text-primary mt-3 mb-1">${parseInlineFormatting(trimmed.replace("### ", ""))}</h4>`);
       continue;
     }
     if (trimmed.startsWith("## ")) {
-      processedLines.push(`<h3 class="font-poppins text-sm md:text-base font-bold text-petrol mt-4 mb-1.5 border-b border-border-subtle pb-1">${escapeHtml(trimmed.replace("## ", ""))}</h3>`);
+      processedLines.push(`<h3 class="font-poppins text-sm md:text-base font-bold text-petrol mt-4 mb-1.5 border-b border-border-subtle pb-1">${parseInlineFormatting(trimmed.replace("## ", ""))}</h3>`);
       continue;
     }
     if (trimmed.startsWith("# ")) {
-      processedLines.push(`<h2 class="font-poppins text-base md:text-lg font-bold text-petrol mt-4 mb-2">${escapeHtml(trimmed.replace("# ", ""))}</h2>`);
+      processedLines.push(`<h2 class="font-poppins text-base md:text-lg font-bold text-petrol mt-4 mb-2">${parseInlineFormatting(trimmed.replace("# ", ""))}</h2>`);
       continue;
     }
 
-    // Lists (- or *)
+    // Horizontal Rule (---)
+    if (trimmed.match(/^---+$/)) {
+      processedLines.push(`<hr class="my-4 border-t border-border-subtle" />`);
+      continue;
+    }
+
+    // Bullet points (- or *)
     if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-      const itemText = parseInlineMarkdown(trimmed.replace(/^[-*]\s+/, ""));
+      const itemText = parseInlineFormatting(trimmed.replace(/^[-*]\s+/, ""));
       processedLines.push(`<div class="flex items-start gap-2 pl-2 my-1"><span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-secondary"></span><p class="flex-1 text-petrol/85">${itemText}</p></div>`);
       continue;
     }
@@ -132,19 +138,19 @@ function parseMarkdownAndLatex(rawText: string): string {
     // Numbered lists (1., 2., etc.)
     if (/^\d+\./.test(trimmed)) {
       const num = trimmed.match(/^\d+/)?.[0] || "";
-      const textPart = parseInlineMarkdown(trimmed.replace(/^\d+\.\s*/, ""));
+      const textPart = parseInlineFormatting(trimmed.replace(/^\d+\.\s*/, ""));
       processedLines.push(`<div class="flex items-start gap-2.5 pl-1 my-1.5"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 font-mono text-[10px] font-bold text-primary">${num}</span><p class="flex-1 text-petrol/85">${textPart}</p></div>`);
       continue;
     }
 
     // Blockquotes
     if (trimmed.startsWith(">")) {
-      processedLines.push(`<div class="rounded-xl border border-secondary/25 bg-secondary/[0.05] p-3 my-2 text-xs md:text-sm italic text-petrol/90">${parseInlineMarkdown(trimmed.replace(/^>\s*/, ""))}</div>`);
+      processedLines.push(`<div class="rounded-xl border border-secondary/25 bg-secondary/[0.05] p-3 my-2 text-xs md:text-sm italic text-petrol/90">${parseInlineFormatting(trimmed.replace(/^>\s*/, ""))}</div>`);
       continue;
     }
 
-    // Paragraph
-    processedLines.push(`<p class="text-petrol/85 leading-relaxed">${parseInlineMarkdown(trimmed)}</p>`);
+    // Standard paragraph
+    processedLines.push(`<p class="text-petrol/85 leading-relaxed">${parseInlineFormatting(trimmed)}</p>`);
   }
 
   if (inTable) {
@@ -155,7 +161,8 @@ function parseMarkdownAndLatex(rawText: string): string {
   return processedLines.join("\n");
 }
 
-function parseInlineMarkdown(text: string): string {
+function parseInlineFormatting(text: string): string {
+  if (!text) return "";
   // Bold **text**
   let parsed = text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-bold text-petrol">$1</strong>');
   // Italic *text*
@@ -163,13 +170,4 @@ function parseInlineMarkdown(text: string): string {
   // Inline code `code`
   parsed = parsed.replace(/`([^`]+)`/g, '<code class="rounded bg-surface-canvas px-1.5 py-0.5 font-mono text-xs text-primary">$1</code>');
   return parsed;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
