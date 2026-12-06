@@ -8,8 +8,9 @@ interface ChatMessageContentProps {
 export function ChatMessageContent({ content }: ChatMessageContentProps) {
   if (!content) return null;
 
-  // Split content by lines or sections for structured rendering
-  const lines = content.split("\n");
+  // Clean and parse raw LaTeX math symbols into clean Unicode
+  const cleanText = formatLatexToReadable(content);
+  const lines = cleanText.split("\n");
 
   return (
     <div className="space-y-2.5 text-xs md:text-sm leading-relaxed text-petrol">
@@ -69,10 +70,19 @@ export function ChatMessageContent({ content }: ChatMessageContentProps) {
           );
         }
 
-        // LaTeX / Formula blocks or blockquotes (> )
+        // Boxed equations (\boxed or formula blocks)
+        if (trimmed.includes("=") && (trimmed.includes("u_") || trimmed.includes("e_") || trimmed.includes("proj") || trimmed.includes("sum"))) {
+          return (
+            <div key={idx} className="my-2.5 rounded-2xl border border-primary/25 bg-primary/[0.05] p-4 font-mono text-xs md:text-sm font-semibold text-primary shadow-level-1 overflow-x-auto text-center">
+              {trimmed.replace(/\\boxed\{?/, "").replace(/\}?$/, "")}
+            </div>
+          );
+        }
+
+        // Blockquotes (> )
         if (trimmed.startsWith(">")) {
           return (
-            <div key={idx} className="rounded-xl border border-secondary/25 bg-secondary/[0.05] p-3 my-2 font-mono text-xs text-secondary">
+            <div key={idx} className="rounded-xl border border-secondary/25 bg-secondary/[0.06] p-3 my-2 text-xs md:text-sm italic text-petrol/90">
               {trimmed.replace(/^>\s*/, "")}
             </div>
           );
@@ -89,16 +99,47 @@ export function ChatMessageContent({ content }: ChatMessageContentProps) {
   );
 }
 
-function parseInlineFormatting(text: string) {
-  // Simple helper to clean up raw LaTeX brackets like \( ... \) or **bold**
-  const cleaned = text
+function formatLatexToReadable(text: string): string {
+  return text
+    // Remove boxed wrappers and align environments cleanly
+    .replace(/\\boxed\s*\{?/g, "")
+    .replace(/\\begin\s*\{aligned\}/g, "")
+    .replace(/\\end\s*\{aligned\}/g, "")
+    .replace(/\\begin\s*\{matrix\}/g, "")
+    .replace(/\\end\s*\{matrix\}/g, "")
+    // LaTeX math symbols to Unicode
+    .replace(/\\langle/g, "⟨")
+    .replace(/\\rangle/g, "⟩")
+    .replace(/\\cdot/g, "·")
+    .replace(/\\le/g, "≤")
+    .replace(/\\ge/g, "≥")
+    .replace(/\\neq/g, "≠")
+    .replace(/\\forall/g, "∀")
+    .replace(/\\sum/g, "∑")
+    .replace(/\\dots/g, "…")
+    .replace(/\\quad/g, " ")
+    .replace(/\\qquad/g, "  ")
+    .replace(/\\,/g, " ")
+    .replace(/\\;/g, " ")
+    .replace(/\\!/g, "")
+    // Fractions \frac{a}{b} -> a/b
+    .replace(/\\(?:d)?frac\{([^}]+)\}\{([^}]+)\}/g, "$1 / $2")
+    // Norms \|x\| -> ‖x‖
+    .replace(/\\\|/g, "‖")
+    // Projections \operatorname{proj} -> proj
+    .replace(/\\operatorname\s*\{([^}]+)\}/g, "$1")
+    // Line breaks and spacing tags in equations
+    .replace(/\\\\/g, "\n")
+    .replace(/\\[24]mm\]/g, "")
     .replace(/\\\[/g, "")
     .replace(/\\\]/g, "")
     .replace(/\\\(/g, "")
     .replace(/\\\)/g, "");
+}
 
+function parseInlineFormatting(text: string) {
   // Split by bold markers **text**
-  const parts = cleaned.split(/\*\*(.*?)\*\*/g);
+  const parts = text.split(/\*\*(.*?)\*\*/g);
 
   return parts.map((part, i) => {
     if (i % 2 === 1) {
