@@ -33,13 +33,13 @@ async function callGroqLLM(
     return { errorDetail: 'CLE_MANQUANTE' };
   }
 
-  // Active Groq models (excluding decommissioned models like mixtral-8x7b-32768)
+  // Active Groq production & migration models (based on latest Groq documentation)
   const models = [
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'qwen/qwen3.8-27b',
     'llama-3.3-70b-versatile',
     'llama-3.1-8b-instant',
-    'gemma2-9b-it',
-    'llama3-70b-8192',
-    'llama3-8b-8192',
   ];
 
   let lastError = '';
@@ -63,10 +63,10 @@ async function callGroqLLM(
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         const errMsg = errJson?.error?.message || (await res.text().catch(() => ''));
-        lastError = `[Groq ${res.status}] ${errMsg || 'Erreur du modèle.'}`;
+        lastError = `[Groq ${res.status}] ${errMsg || 'Erreur API Groq.'}`;
         console.error(`Groq API error (${model}) [${res.status}]:`, errMsg);
 
-        // If authorization failed (invalid API key), no point in trying other models
+        // Stop on authentication error or bad key
         if (res.status === 401) {
           return { errorDetail: `Clé API Groq invalide (${apiKey.slice(0, 8)}...). Vérifiez votre clé sur console.groq.com` };
         }
