@@ -18,6 +18,7 @@ import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
 import { EASE_FLUID, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 import { submitMentorQuery } from "@/app/actions/ai";
+import { ChatMessageContent } from "@/components/mentor/ChatMessageContent";
 
 interface MentorStep {
   t: string;
@@ -335,7 +336,11 @@ function MentorWorkspace() {
                         : "rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base text-petrol"
                     )}
                   >
-                    <p>{msg.content}</p>
+                    {msg.role === "user" ? (
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    ) : (
+                      <ChatMessageContent content={msg.content} />
+                    )}
 
                     {msg.formula && (
                       <div className="mt-3 rounded-xl border border-primary/15 bg-primary/[0.06] px-3.5 py-2.5 font-mono text-xs font-medium text-primary">
