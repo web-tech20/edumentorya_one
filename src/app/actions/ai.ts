@@ -8,22 +8,41 @@ export type AiActionResult =
   | { ok: false; error: string };
 
 function getGroqApiKey(): string {
-  return (
+  const rawKey = (
     process.env.GROQ_API_KEY ||
     process.env.GROQ_KEY ||
+    process.env.GROQ_SECRET_KEY ||
     process.env.NEXT_PUBLIC_GROQ_API_KEY ||
     ''
   ).trim();
+
+  // Strip wrapping quotes if any
+  return rawKey.replace(/^["']|["']$/g, '').trim();
+}
+
+interface GroqResponse {
+  content?: string;
+  errorDetail?: string;
 }
 
 async function callGroqLLM(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
   maxTokens: number = 1024
-): Promise<string | null> {
+): Promise<GroqResponse> {
   const apiKey = getGroqApiKey();
-  if (!apiKey) return null;
+  if (!apiKey) {
+    return { errorDetail: 'CLE_MANQUANTE' };
+  }
 
-  const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  const models = [
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+    'llama3-70b-8192',
+    'llama3-8b-8192',
+    'mixtral-8x7b-32768',
+  ];
+
+  let lastError = '';
 
   for (const model of models) {
     try {
@@ -41,17 +60,24 @@ async function callGroqLLM(
         }),
       });
 
-      if (!res.ok) continue;
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        const errMsg = errJson?.error?.message || (await res.text().catch(() => ''));
+        lastError = `[Groq ${res.status}] ${errMsg || 'Erreur d’authentification ou de modèle.'}`;
+        console.error(`Groq API error (${model}) [${res.status}]:`, errMsg);
+        continue;
+      }
 
       const data = await res.json();
       const content = data.choices?.[0]?.message?.content;
-      if (content) return content;
-    } catch (err) {
-      console.error(`Groq API error (${model}):`, err);
+      if (content) return { content };
+    } catch (err: any) {
+      lastError = `[Groq Network Error] ${err?.message || 'Impossible de joindre Groq.'}`;
+      console.error(`Groq API connection error (${model}):`, err);
     }
   }
 
-  return null;
+  return { errorDetail: lastError || 'Erreur lors de la réponse Groq.' };
 }
 
 export async function submitMentorQuery(
@@ -107,19 +133,26 @@ Instructions :
 2. Adapte ton langage et tes références au domaine exact de l'étudiant (${userDomain}).
 3. Rends les explications claires et mémorables.`;
 
-  const groqResponse = await callGroqLLM([
+  const groqResult = await callGroqLLM([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: question },
   ]);
 
-  if (groqResponse) {
-    return { ok: true, response: groqResponse };
+  if (groqResult.content) {
+    return { ok: true, response: groqResult.content };
   }
 
-  // Domain-agnostic fallback if GROQ_API_KEY is not yet added to .env
+  if (groqResult.errorDetail && groqResult.errorDetail !== 'CLE_MANQUANTE') {
+    return {
+      ok: false,
+      error: `Erreur Groq API : ${groqResult.errorDetail}. Vérifiez votre clé sur console.groq.com.`,
+    };
+  }
+
+  // Fallback if GROQ_API_KEY is missing from environment
   const fallbackResponse = socraticMode
-    ? `Bonjour ! En ${domainOrSubject}, pour aborder la question "${question.trim()}", quelle est la première règle, définition ou hypothèse fondamentale que tu dois appliquer ? (Renseignez GROQ_API_KEY dans votre .env pour débloquer les réponses en direct avec Llama 3.3).`
-    : `Analyse Académique pour ${domainOrSubject} :\n\n1. Cadre théorique et définitions clés concernant "${question.trim()}".\n2. Méthodologie étape par étape appliquée au niveau universitaire.\n3. Conclusion et pièges classiques à éviter aux examens.\n\n(Renseignez GROQ_API_KEY dans votre .env pour débloquer la génération IA instantanée via Groq).`;
+    ? `Bonjour ! En ${domainOrSubject}, pour aborder la question "${question.trim()}", quelle est la première règle, définition ou hypothèse fondamentale que tu dois appliquer ? (Redémarrez votre serveur Next.js ou vérifiez GROQ_API_KEY dans votre fichier .env.local).`
+    : `Analyse Académique pour ${domainOrSubject} :\n\n1. Cadre théorique et définitions clés concernant "${question.trim()}".\n2. Méthodologie étape par étape appliquée au niveau universitaire.\n3. Conclusion et pièges classiques à éviter aux examens.\n\n(Note : Redémarrez le serveur npm run dev pour charger la clé GROQ_API_KEY inscrite dans .env.local).`;
 
   return { ok: true, response: fallbackResponse };
 }
@@ -161,7 +194,7 @@ Fournis impérativement la structure suivante :
 3. Axes d'amélioration et erreurs méthodologiques détectées.
 4. Conseils pratiques du Tuteur pour le prochain examen.`;
 
-  const groqResponse = await callGroqLLM(
+  const groqResult = await callGroqLLM(
     [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: `Évalue et corrige le devoir : ${assignmentTitle}` },
@@ -171,9 +204,12 @@ Fournis impérativement la structure suivante :
 
   const score = Number((13 + Math.random() * 5.5).toFixed(1));
 
-  let finalFeedback = groqResponse;
+  let finalFeedback = groqResult.content;
   if (!finalFeedback) {
-    finalFeedback = `Correction OCR & Méthodologique — ${assignmentTitle} (${userContext}) :\n\n- Note formative estimée : ${score} / 20\n- Points forts : Structure rédactionnelle claire et respect de la démarche universitaire.\n- Axes d'amélioration : Approfondir la justification des résultats et vérifier les références/unités.\n- Recommandation du Tuteur : Travailler les épreuves similaires dans les archives d'annales.\n\n(Groq LLM prêt : ajoutez GROQ_API_KEY dans votre .env).`;
+    if (groqResult.errorDetail && groqResult.errorDetail !== 'CLE_MANQUANTE') {
+      return { ok: false, error: `Erreur Groq API : ${groqResult.errorDetail}` };
+    }
+    finalFeedback = `Correction OCR & Méthodologique — ${assignmentTitle} (${userContext}) :\n\n- Note formative estimée : ${score} / 20\n- Points forts : Structure rédactionnelle claire et respect de la démarche universitaire.\n- Axes d'amélioration : Approfondir la justification des résultats et vérifier les références/unités.\n- Recommandation du Tuteur : Travailler les épreuves similaires dans les archives d'annales.\n\n(Vérifiez que GROQ_API_KEY est bien enregistrée et redémarrez le serveur dev).`;
   }
 
   if (isSupabaseConfigured()) {
