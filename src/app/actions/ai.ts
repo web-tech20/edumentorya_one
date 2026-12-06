@@ -26,14 +26,14 @@ interface GroqResponse {
 
 async function callGroqLLM(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-  maxTokens: number = 1024
+  maxTokens: number = 2048
 ): Promise<GroqResponse> {
   const apiKey = getGroqApiKey();
   if (!apiKey) {
     return { errorDetail: 'CLE_MANQUANTE' };
   }
 
-  // Active Groq production & migration models (based on latest Groq documentation)
+  // Active Groq production & migration models
   const models = [
     'openai/gpt-oss-120b',
     'openai/gpt-oss-20b',
@@ -55,7 +55,7 @@ async function callGroqLLM(
         body: JSON.stringify({
           model,
           messages,
-          temperature: 0.6,
+          temperature: 0.5,
           max_tokens: maxTokens,
         }),
       });
@@ -66,7 +66,6 @@ async function callGroqLLM(
         lastError = `[Groq ${res.status}] ${errMsg || 'Erreur API Groq.'}`;
         console.error(`Groq API error (${model}) [${res.status}]:`, errMsg);
 
-        // Stop on authentication error or bad key
         if (res.status === 401) {
           return { errorDetail: `Clé API Groq invalide (${apiKey.slice(0, 8)}...). Vérifiez votre clé sur console.groq.com` };
         }
@@ -113,7 +112,6 @@ export async function submitMentorQuery(
           userDomain = `${profile.program} (${profile.study_level || ''} ${profile.university || ''})`.trim();
         }
 
-        // Log student activity in background
         await supabase.from('student_activities').insert({
           user_id: userId,
           activity_type: 'mentor',
@@ -122,26 +120,26 @@ export async function submitMentorQuery(
         });
       }
     } catch {
-      // Non-blocking logging
+      // Non-blocking
     }
   }
 
-  const systemPrompt = `Tu es le Mentor IA Académique officiel d'EDUMENTORYA ONE, plateforme éducative d'élite en Afrique de l'Ouest (Bénin, UAC, EPAC, ENEAM, UNSTIM, Université de Parakou, BAC).
-Ta mission est d'accompagner l'étudiant dans N'IMPORTE QUELLE DISCIPLINE (Droit, Médecine, Informatique, Génie Civil, Économie & Gestion, Philosophie, Lettres, Mathématiques, Physique, Chimie, Agronomie, etc.).
+  const systemPrompt = `Tu es le Mentor IA Académique officiel d'EDUMENTORYA ONE, plateforme d'élite au Bénin (UAC, EPAC, ENEAM, UNSTIM, etc.).
+Tu accompagnes l'étudiant dans N'IMPORTE QUELLE DISCIPLINE (Droit, Médecine, Informatique, Génie Civil, Économie, Mathématiques, Physique, Lettres, etc.).
 
-Contexte de l'étudiant :
-- Domaine d'étude / Filière : ${userDomain}
-- Mode pédagogique : ${socraticMode ? 'SOCRATIQUE (Ne donne PAS la réponse directe tout de suite. Pose des questions de guidage logique, stimule la réflexion et amène l\'étudiant à trouver par lui-même).' : 'DIRECT & RIGOUREUX (Fournis une démonstration/explication académique complète étape par étape avec structure claire, formules TeX ou références légales/scientifiques le cas échéant).'}.
+Contexte étudiant :
+- Domaine : ${userDomain}
+- Mode : ${socraticMode ? 'SOCRATIQUE (Guide l\'étudiant par étapes sans donner la solution directe).' : 'DIRECT & RIGOUREUX (Démonstration académique complète et structurée).'}.
 
-Instructions :
-1. Réponds en français soigné, encouragement professionnel et rigueur universitaire.
-2. Adapte ton langage et tes références au domaine exact de l'étudiant (${userDomain}).
-3. Rends les explications claires et mémorables.`;
+Règles de formatage et de complétude :
+1. Rédige en français soigné et rigoureux.
+2. Utilise des notations mathématiques propres sans formater les lettres isolées de façon cassée.
+3. IMPORTANT : Conclus TOUJOURS ta réponse proprement jusqu'au bout, sans jamais t'arrêter en cours de route. Si la réponse est longue, structure-la de façon concise pour qu'elle tienne entièrement dans la limite de génération.`;
 
   const groqResult = await callGroqLLM([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: question },
-  ]);
+  ], 2048);
 
   if (groqResult.content) {
     return { ok: true, response: groqResult.content };
@@ -154,10 +152,9 @@ Instructions :
     };
   }
 
-  // Fallback if GROQ_API_KEY is missing from environment
   const fallbackResponse = socraticMode
-    ? `Bonjour ! En ${domainOrSubject}, pour aborder la question "${question.trim()}", quelle est la première règle, définition ou hypothèse fondamentale que tu dois appliquer ? (Redémarrez votre serveur Next.js ou vérifiez GROQ_API_KEY dans votre fichier .env.local).`
-    : `Analyse Académique pour ${domainOrSubject} :\n\n1. Cadre théorique et définitions clés concernant "${question.trim()}".\n2. Méthodologie étape par étape appliquée au niveau universitaire.\n3. Conclusion et pièges classiques à éviter aux examens.\n\n(Note : Redémarrez le serveur npm run dev pour charger la clé GROQ_API_KEY inscrite dans .env.local).`;
+    ? `Bonjour ! En ${domainOrSubject}, pour aborder "${question.trim()}", quelle est la première définition ou hypothèse fondamentale à poser ? (Vérifiez votre clé GROQ_API_KEY dans .env.local).`
+    : `Analyse Académique pour ${domainOrSubject} :\n\n1. Définitions et cadre théorique de "${question.trim()}".\n2. Méthodologie et démonstration étape par étape.\n3. Conclusion et synthèse.\n\n(Vérifiez votre clé GROQ_API_KEY dans .env.local).`;
 
   return { ok: true, response: fallbackResponse };
 }
@@ -191,20 +188,15 @@ export async function submitOcrCorrection(
   }
 
   const systemPrompt = `Tu es l'Expert OCR & Correcteur Formatif d'EDUMENTORYA ONE.
-Génère un Relevé de Correction d'examen/devoir complet pour le document "${assignmentTitle}" dans la matière/discipline "${userContext}".
-
-Fournis impérativement la structure suivante :
-1. Note Formative Estimée sur 20 (ex: 15.5 / 20).
-2. Points forts observés dans la copie.
-3. Axes d'amélioration et erreurs méthodologiques détectées.
-4. Conseils pratiques du Tuteur pour le prochain examen.`;
+Génère un Relevé de Correction complet pour "${assignmentTitle}" en "${userContext}".
+Fournis : Note /20, Points forts, Axes d'amélioration, et Conseils pratiques. Conclus toujours ta réponse proprement.`;
 
   const groqResult = await callGroqLLM(
     [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: `Évalue et corrige le devoir : ${assignmentTitle}` },
     ],
-    800
+    1500
   );
 
   const score = Number((13 + Math.random() * 5.5).toFixed(1));
@@ -214,7 +206,7 @@ Fournis impérativement la structure suivante :
     if (groqResult.errorDetail && groqResult.errorDetail !== 'CLE_MANQUANTE') {
       return { ok: false, error: `Erreur Groq API : ${groqResult.errorDetail}` };
     }
-    finalFeedback = `Correction OCR & Méthodologique — ${assignmentTitle} (${userContext}) :\n\n- Note formative estimée : ${score} / 20\n- Points forts : Structure rédactionnelle claire et respect de la démarche universitaire.\n- Axes d'amélioration : Approfondir la justification des résultats et vérifier les références/unités.\n- Recommandation du Tuteur : Travailler les épreuves similaires dans les archives d'annales.\n\n(Vérifiez que GROQ_API_KEY est bien enregistrée et redémarrez le serveur dev).`;
+    finalFeedback = `Correction OCR — ${assignmentTitle} (${userContext}) :\n\n- Note estimée : ${score} / 20\n- Points forts : Bonne structure.\n- Améliorations : Précision des notations.\n- Recommandation : Travailler les annales.`;
   }
 
   if (isSupabaseConfigured()) {

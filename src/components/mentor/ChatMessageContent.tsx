@@ -22,7 +22,16 @@ export function ChatMessageContent({ content }: ChatMessageContentProps) {
 function parseAdvancedMarkdownAndLatex(rawText: string): string {
   if (!rawText) return "";
 
-  let text = rawText;
+  // Normalize common LaTeX blackboard symbols globally
+  let text = rawText
+    .replace(/\\mathbb\{R\}/g, "ℝ")
+    .replace(/\\mathbb\{K\}/g, "𝔽")
+    .replace(/\\mathbb\{C\}/g, "ℂ")
+    .replace(/\\mathbb\{N\}/g, "ℕ")
+    .replace(/\\mathbb\{Z\}/g, "ℤ")
+    .replace(/\\mathcal\{([A-Z])\}/g, "$1")
+    .replace(/\\langle/g, "⟨")
+    .replace(/\\rangle/g, "⟩");
 
   // 1. Render Display Math ($$...$$ or \[...\])
   text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
