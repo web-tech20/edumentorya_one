@@ -26,7 +26,7 @@ interface GroqResponse {
 
 async function callGroqLLM(
   messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-  maxTokens: number = 2048
+  maxTokens: number = 8192
 ): Promise<GroqResponse> {
   const apiKey = getGroqApiKey();
   if (!apiKey) {
@@ -131,15 +131,15 @@ Contexte étudiant :
 - Domaine : ${userDomain}
 - Mode : ${socraticMode ? 'SOCRATIQUE (Guide l\'étudiant par étapes sans donner la solution directe).' : 'DIRECT & RIGOUREUX (Démonstration académique complète et structurée).'}.
 
-Règles de formatage et de complétude :
+Règles de formatage et de complétude ABSOLUES :
 1. Rédige en français soigné et rigoureux.
-2. Utilise des notations mathématiques propres sans formater les lettres isolées de façon cassée.
-3. IMPORTANT : Conclus TOUJOURS ta réponse proprement jusqu'au bout, sans jamais t'arrêter en cours de route. Si la réponse est longue, structure-la de façon concise pour qu'elle tienne entièrement dans la limite de génération.`;
+2. Pour toutes les formules et équations mathématiques, utilise EXCLUSIVEMENT des blocs de maths entre doubles dollars ($$ ... $$) ou des variables inline entre simples dollars ($ ... $). N'utilise JAMAIS de parenthèses ou crochets LaTeX bruts (\(...\) ou \[...\]) qui s'affichent mal.
+3. Conclus TOUJOURS tes réponses proprement jusqu'au bout, avec une conclusion complète, sans jamais t'interrompre en cours de route.`;
 
   const groqResult = await callGroqLLM([
     { role: 'system', content: systemPrompt },
     { role: 'user', content: question },
-  ], 2048);
+  ], 8192);
 
   if (groqResult.content) {
     return { ok: true, response: groqResult.content };
@@ -196,7 +196,7 @@ Fournis : Note /20, Points forts, Axes d'amélioration, et Conseils pratiques. C
       { role: 'system', content: systemPrompt },
       { role: 'user', content: `Évalue et corrige le devoir : ${assignmentTitle}` },
     ],
-    1500
+    4096
   );
 
   const score = Number((13 + Math.random() * 5.5).toFixed(1));
