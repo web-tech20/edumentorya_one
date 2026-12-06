@@ -16,7 +16,6 @@ function getGroqApiKey(): string {
     ''
   ).trim();
 
-  // Strip wrapping quotes if any
   return rawKey.replace(/^["']|["']$/g, '').trim();
 }
 
@@ -34,12 +33,13 @@ async function callGroqLLM(
     return { errorDetail: 'CLE_MANQUANTE' };
   }
 
+  // Active Groq models (excluding decommissioned models like mixtral-8x7b-32768)
   const models = [
     'llama-3.3-70b-versatile',
     'llama-3.1-8b-instant',
+    'gemma2-9b-it',
     'llama3-70b-8192',
     'llama3-8b-8192',
-    'mixtral-8x7b-32768',
   ];
 
   let lastError = '';
@@ -63,8 +63,13 @@ async function callGroqLLM(
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         const errMsg = errJson?.error?.message || (await res.text().catch(() => ''));
-        lastError = `[Groq ${res.status}] ${errMsg || 'Erreur d’authentification ou de modèle.'}`;
+        lastError = `[Groq ${res.status}] ${errMsg || 'Erreur du modèle.'}`;
         console.error(`Groq API error (${model}) [${res.status}]:`, errMsg);
+
+        // If authorization failed (invalid API key), no point in trying other models
+        if (res.status === 401) {
+          return { errorDetail: `Clé API Groq invalide (${apiKey.slice(0, 8)}...). Vérifiez votre clé sur console.groq.com` };
+        }
         continue;
       }
 
@@ -72,7 +77,7 @@ async function callGroqLLM(
       const content = data.choices?.[0]?.message?.content;
       if (content) return { content };
     } catch (err: any) {
-      lastError = `[Groq Network Error] ${err?.message || 'Impossible de joindre Groq.'}`;
+      lastError = `[Erreur réseau Groq] ${err?.message || 'Connexion impossible.'}`;
       console.error(`Groq API connection error (${model}):`, err);
     }
   }
@@ -145,7 +150,7 @@ Instructions :
   if (groqResult.errorDetail && groqResult.errorDetail !== 'CLE_MANQUANTE') {
     return {
       ok: false,
-      error: `Erreur Groq API : ${groqResult.errorDetail}. Vérifiez votre clé sur console.groq.com.`,
+      error: `Erreur Groq API : ${groqResult.errorDetail}`,
     };
   }
 
