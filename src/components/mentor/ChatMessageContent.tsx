@@ -22,8 +22,27 @@ export function ChatMessageContent({ content }: ChatMessageContentProps) {
 function parseAdvancedMarkdownAndLatex(rawText: string): string {
   if (!rawText) return "";
 
-  // Normalize common LaTeX blackboard symbols globally
-  let text = rawText
+  let text = rawText;
+
+  // 0. Filter out accidental raw SVG path data strings (e.g. c340,-704.7,510.7...)
+  const linesRaw = text.split("\n");
+  const filteredLines = linesRaw.filter((line) => {
+    const t = line.trim();
+    // Detect raw SVG path coordinate strings
+    if (/^[cmzshvotaq\d\s,\.\-]+$/i.test(t) && t.length > 25) {
+      return false;
+    }
+    return true;
+  });
+  text = filteredLines.join("\n");
+
+  // Normalize LaTeX delimiters: convert \( ... \) to $ ... $ and \[ ... \] to $$ ... $$
+  text = text
+    .replace(/\\\(([\s\S]*?)\\\)/g, (_, math) => `$${math}$`)
+    .replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => `$$${math}$$`);
+
+  // Normalize blackboard bold macros
+  text = text
     .replace(/\\mathbb\{R\}/g, "ℝ")
     .replace(/\\mathbb\{K\}/g, "𝔽")
     .replace(/\\mathbb\{C\}/g, "ℂ")
@@ -33,7 +52,7 @@ function parseAdvancedMarkdownAndLatex(rawText: string): string {
     .replace(/\\langle/g, "⟨")
     .replace(/\\rangle/g, "⟩");
 
-  // 1. Render Display Math ($$...$$ or \[...\])
+  // 1. Render Display Math ($$...$$ or \boxed{...})
   text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, math) => {
     try {
       const rendered = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
@@ -43,16 +62,6 @@ function parseAdvancedMarkdownAndLatex(rawText: string): string {
     }
   });
 
-  text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_, math) => {
-    try {
-      const rendered = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
-      return `<div class="my-3 overflow-x-auto py-2 text-center text-primary font-semibold">${rendered}</div>`;
-    } catch {
-      return `<div class="my-2 p-2 rounded bg-red-500/10 text-red-600 font-mono text-xs">${math}</div>`;
-    }
-  });
-
-  // \boxed{...}
   text = text.replace(/\\boxed\{([\s\S]*?)\}/g, (_, math) => {
     try {
       const rendered = katex.renderToString(math.trim(), { displayMode: true, throwOnError: false });
@@ -62,16 +71,8 @@ function parseAdvancedMarkdownAndLatex(rawText: string): string {
     }
   });
 
-  // 2. Render Inline Math ($...$ or \(...\))
+  // 2. Render Inline Math ($...$)
   text = text.replace(/\$([^\$\n]+?)\$/g, (_, math) => {
-    try {
-      return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false });
-    } catch {
-      return `<code>${math}</code>`;
-    }
-  });
-
-  text = text.replace(/\\\(([^\)]+?)\\\)/g, (_, math) => {
     try {
       return katex.renderToString(math.trim(), { displayMode: false, throwOnError: false });
     } catch {
@@ -177,6 +178,6 @@ function parseInlineFormatting(text: string): string {
   // Italic *text*
   parsed = parsed.replace(/\*(.*?)\*/g, '<em class="italic text-petrol/90">$1</em>');
   // Inline code `code`
-  parsed = parsed.replace(/`([^`]+)`/g, '<code class="rounded bg-surface-canvas px-1.5 py-0.5 font-mono text-xs text-primary">$1</code>');
+  parsed = parsed.replace(/`([^`]+)`/g, '<code class="rounded bg-surface-canvas px-1.5 py-0.5 font-mono text-xs text-primary">$1`,');
   return parsed;
 }
