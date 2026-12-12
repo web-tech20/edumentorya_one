@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import { IslandButton } from "@/components/ui/IslandButton";
@@ -421,10 +422,15 @@ export default function FormulesPage() {
             <div className="h-px w-10 bg-border-subtle" />
           </div>
           <p className="text-center text-[10px] font-bold uppercase leading-loose tracking-widest text-petrol/45">
-            Paiement sécurisé Mobile Money via TalyPay · Activation automatique
+            Paiement sécurisé Mobile Money via SasPay · Activation automatique
             <br />
             EDUMENTORYA ONE
           </p>
+          <div className="flex items-center gap-4 text-xs font-semibold text-petrol/60 pb-4">
+            <Link href="/privacy" className="hover:text-primary transition">Politique de confidentialité</Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-primary transition">Conditions d'utilisation</Link>
+          </div>
         </footer>
       </div>
 

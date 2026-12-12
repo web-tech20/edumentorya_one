@@ -613,7 +613,11 @@ export default function LandingPage() {
             <Logo size="sm" />
           </div>
           <p>Un étudiant · Un mentor IA · Un chemin vers la réussite.</p>
-          <p className="tabular-nums">Premium 1 000 FCFA/mois · MTN & Moov Money</p>
+          <div className="flex items-center gap-4 font-semibold">
+            <Link href="/privacy" className="hover:text-primary transition">Confidentialité</Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-primary transition">Conditions d'utilisation</Link>
+          </div>
         </div>
       </footer>
     </div>
