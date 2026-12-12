@@ -58,7 +58,7 @@ export async function initiateTalyPayPayment(
   if (!apiKey) {
     return {
       ok: false,
-      error: 'Clé API SasPay (SASPAY_API_KEY) non configurée dans .env.local',
+      error: 'Clé API SasPay (SASPAY_API_KEY) non détectée sur le serveur. Si vous venez de l\'ajouter sur Vercel, effectuez un nouveau Redéploiement (Redeploy).',
     };
   }
 
@@ -124,7 +124,7 @@ export async function checkTalyPayStatus(
   const apiKey = getSasPayApiKey();
 
   if (!apiKey) {
-    return { ok: false, status: 'error', error: 'Clé API SasPay non configurée.' };
+    return { ok: false, status: 'error', error: 'Clé API SasPay non détectée sur le serveur. Effectuez un Redeploy sur Vercel.' };
   }
 
   try {
