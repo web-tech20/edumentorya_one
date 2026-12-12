@@ -23,7 +23,9 @@ function getSasPayApiKey(): string {
 
 export async function initiateTalyPayPayment(
   phone: string,
-  operator: string
+  operator: string,
+  amount: number = 1000,
+  description: string = 'Abonnement Premium EDUMENTORYA ONE'
 ): Promise<InitiatePaymentResult> {
   const cleanedPhone = phone.replace(/\s+/g, '');
   if (!/^[0-9]{8,10}$/.test(cleanedPhone)) {
@@ -58,17 +60,17 @@ export async function initiateTalyPayPayment(
   if (!apiKey) {
     return {
       ok: false,
-      error: 'Clé API SasPay (SASPAY_API_KEY) non détectée sur le serveur. Si vous venez de l\'ajouter sur Vercel, effectuez un nouveau Redéploiement (Redeploy).',
+      error: 'Clé API SasPay (SASPAY_API_KEY) non détectée sur le serveur. Effectuez un Redeploy sur Vercel.',
     };
   }
 
   try {
     const payload = {
-      amount: '1000.00',
+      amount: amount.toFixed(2),
       currency: 'XOF',
       country: 'BJ',
       network: networkMap[operator] || 'mtn_bj',
-      description: 'Abonnement Premium EDUMENTORYA ONE (1 Mois)',
+      description,
       customer: {
         email: userEmail,
         first_name: 'Étudiant',

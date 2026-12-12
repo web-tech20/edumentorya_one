@@ -552,10 +552,10 @@ export default function LandingPage() {
                 featured: true,
               },
               {
-                name: "Annale à l’unité",
+                name: "Pass Flash 48H",
                 price: "500 FCFA",
-                period: "Par épreuve",
-                items: ["Déblocage permanent d’un sujet", "Corrigé type détaillé inclus", "Sans engagement"],
+                period: "48 Heures",
+                items: ["Accès total aux annales pendant 48h", "5 téléchargements d'épreuves au choix", "Corrigés détaillés pas à pas"],
                 featured: false,
               },
             ].map((tier) => (

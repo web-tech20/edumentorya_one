@@ -78,15 +78,16 @@ const plans: PlanItem[] = [
   },
   {
     id: "unite",
-    name: "Annales à l’unité",
+    name: "Pass Flash 48H",
     monthlyPrice: 500,
     quarterlyPrice: 500,
-    unitLabel: "Épreuve",
-    desc: "Débloquez ponctuellement une épreuve spécifique.",
+    unitLabel: "48 Heures",
+    desc: "Idéal pour réviser avant un partiel : accès complet à toutes les annales et 5 téléchargements au choix.",
     features: [
-      "Accès permanent à l’épreuve choisie",
-      "Corrigé détaillé étape par étape",
-      "Séance de questions sur le sujet",
+      "Accès à l'ensemble des annales pendant 48h",
+      "5 téléchargements d’épreuves au choix",
+      "Corrigés détaillés pas à pas",
+      "Idéal pour les révisions de dernière minute",
     ],
     icon: Library,
     featured: false,
@@ -159,7 +160,19 @@ export default function FormulesPage() {
     setIsProcessing(true);
     setErrorMessage("");
 
-    const initResult = await initiateTalyPayPayment(cleaned, operator);
+    const planAmount =
+      checkoutPlan?.id === "premium" && cycle === "quarterly"
+        ? checkoutPlan.quarterlyPrice
+        : checkoutPlan?.monthlyPrice || 1000;
+
+    const planDesc =
+      checkoutPlan?.id === "premium" && cycle === "quarterly"
+        ? "Abonnement Premium Trimestriel (3 Mois) - EDUMENTORYA ONE"
+        : checkoutPlan?.id === "premium"
+        ? "Abonnement Premium Mensuel (1 Mois) - EDUMENTORYA ONE"
+        : "Pass Flash Annales 48H (500 FCFA) - EDUMENTORYA ONE";
+
+    const initResult = await initiateTalyPayPayment(cleaned, operator, planAmount, planDesc);
     setIsProcessing(false);
 
     if (!initResult.ok) {
@@ -573,8 +586,8 @@ export default function FormulesPage() {
                       </p>
                     </div>
 
-                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs font-medium text-petrol/80">
-                      <p className="font-semibold text-primary">En attente de confirmation TalyPay…</p>
+                    <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs font-medium text-petrol/80 shadow-level-1">
+                      <p className="font-semibold text-primary">En attente de confirmation SasPay…</p>
                       <p className="mt-1 text-[11px] text-petrol/55">
                         Tentative {pollAttempt}/40 · Le statut se mettra à jour automatiquement dès la saisie de votre PIN.
                       </p>
