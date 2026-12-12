@@ -12,21 +12,13 @@ export type CheckStatusResult =
   | { ok: true; status: 'successful' | 'pending' }
   | { ok: false; status?: 'failed' | 'error'; error: string };
 
-function getTalyPayConfig() {
-  const apiKey = (
-    process.env.TALYPAY_API_KEY ||
-    process.env.TALY_PAY_API_KEY ||
-    process.env.TALYPAY_SECRET_KEY ||
-    process.env.NEXT_PUBLIC_TALYPAY_API_KEY ||
+function getSasPayApiKey(): string {
+  return (
+    process.env.SASPAY_API_KEY ||
+    process.env.SAS_PAY_API_KEY ||
+    process.env.NEXT_PUBLIC_SASPAY_API_KEY ||
     ''
-  ).trim();
-
-  const isLive = apiKey.startsWith('tk_live_');
-  const envHeader = isLive
-    ? 'production'
-    : (process.env.TALYPAY_ENVIRONMENT || 'sandbox').trim();
-
-  return { apiKey, envHeader };
+  ).trim().replace(/^["']|["']$/g, '');
 }
 
 export async function initiateTalyPayPayment(
@@ -53,63 +45,64 @@ export async function initiateTalyPayPayment(
   const { data: { user } } = await supabase.auth.getUser();
   const userEmail = user?.email || 'etudiant@edumentorya.bj';
 
-  const { apiKey, envHeader } = getTalyPayConfig();
-  const paymentRef = `EDUMPAY-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const formattedTel = cleanedPhone.startsWith('229') ? cleanedPhone : `229${cleanedPhone}`;
+  const apiKey = getSasPayApiKey();
+  const formattedTel = cleanedPhone.startsWith('+') ? cleanedPhone : `+229${cleanedPhone.replace(/^229/, '')}`;
+  const idempotencyKey = 'idempotency-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
 
-  const modeMap: Record<string, string> = {
-    'MTN MoMo': 'mtn_momo',
-    'Moov Money': 'moov_money',
-    'Celtiis Cash': 'celtiis_money',
+  const networkMap: Record<string, string> = {
+    'MTN MoMo': 'mtn_bj',
+    'Moov Money': 'moov_bj',
+    'Celtiis Cash': 'celtiis_bj',
   };
 
   if (!apiKey) {
-    // Sandbox fallback if API key is not yet set in environment
+    // Fallback in case API key is not yet set
     return {
       ok: true,
-      paymentRef,
-      message: 'Initialisation en mode test (Renseignez TALYPAY_API_KEY dans .env pour la production)',
+      paymentRef: `mock-sas-${Date.now()}`,
+      message: 'Paiement simulé (Renseignez SASPAY_API_KEY dans .env.local)',
     };
   }
 
   try {
     const payload = {
-      payment_mode: modeMap[operator] || 'mtn_momo',
-      customer_name: 'Étudiant',
-      customer_firstname: 'Edumentorya',
-      customer_email: userEmail,
-      amount: 1000,
+      amount: '1000.00',
       currency: 'XOF',
-      country: 'benin',
-      payment_ref: paymentRef,
-      customer_tel: formattedTel,
+      country: 'BJ',
+      network: networkMap[operator] || 'mtn_bj',
       description: 'Abonnement Premium EDUMENTORYA ONE (1 Mois)',
+      customer: {
+        email: userEmail,
+        first_name: 'Étudiant',
+        last_name: 'Edumentorya',
+        phone: formattedTel,
+      },
     };
 
-    const res = await fetch('https://www.talypay-me.com/api/v1/init-payment', {
+    const res = await fetch('https://api.saspay.me/api/v1/payments/softpay/', {
       method: 'POST',
       headers: {
-        'Request-Environment': envHeader,
-        'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify(payload),
     });
 
-    const data = await res.json();
+    const json = await res.json();
 
-    if (!res.ok || (data.response_code && data.response_code >= 400)) {
-      return { ok: false, error: data.message || 'Impossible d’initier la demande USSD Mobile Money.' };
+    if (!res.ok || !json.success || !json.data?.id) {
+      return { ok: false, error: json.message || json.data?.message || 'Échec de l’initiation du paiement SasPay.' };
     }
 
     return {
       ok: true,
-      paymentRef: data.payment_ref || paymentRef,
-      message: data.message || 'Demande USSD envoyée sur votre téléphone.',
+      paymentRef: json.data.id,
+      message: json.data.message || 'Demande de paiement envoyée sur votre téléphone.',
     };
   } catch (err: any) {
-    console.error('TalyPay init payment error:', err);
-    return { ok: false, error: 'Erreur de connexion au serveur TalyPay Mobile Money.' };
+    console.error('SasPay init payment error:', err);
+    return { ok: false, error: 'Erreur de connexion au serveur SasPay.' };
   }
 }
 
@@ -130,16 +123,9 @@ export async function checkTalyPayStatus(
     return { ok: false, status: 'error', error: 'Session expirée. Veuillez vous reconnecter.' };
   }
 
-  const { apiKey, envHeader } = getTalyPayConfig();
+  const apiKey = getSasPayApiKey();
 
-  const modeMap: Record<string, string> = {
-    'MTN MoMo': 'mtn_momo',
-    'Moov Money': 'moov_money',
-    'Celtiis Cash': 'celtiis_money',
-  };
-
-  // If no API key is set, simulate test success after verification call
-  if (!apiKey) {
+  if (!apiKey || paymentRef.startsWith('mock-sas-')) {
     const { error: updateError } = await supabase
       .from('profiles')
       .update({ subscription_tier: 'premium' })
@@ -149,7 +135,7 @@ export async function checkTalyPayStatus(
       await supabase.from('student_activities').insert({
         user_id: userId,
         activity_type: 'exam',
-        title: 'Abonnement Premium Activé',
+        title: 'Abonnement Premium Activé (Mock SasPay)',
         detail: `Opérateur : ${operator} (${phone})`,
       });
       revalidatePath('/dashboard');
@@ -161,25 +147,17 @@ export async function checkTalyPayStatus(
   }
 
   try {
-    const res = await fetch('https://www.talypay-me.com/api/v1/check-payment-status', {
-      method: 'POST',
+    const res = await fetch(`https://api.saspay.me/api/v1/payments/${paymentRef}/verify/`, {
+      method: 'GET',
       headers: {
-        'Request-Environment': envHeader,
-        'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        payment_mode: modeMap[operator] || 'mtn_momo',
-        country: 'benin',
-        payment_ref: paymentRef,
-      }),
     });
 
-    const data = await res.json();
-    const currentStatus = String(data.status || data.transaction_state || '').toLowerCase();
+    const json = await res.json();
+    const status = String(json.data?.status || json.status || '').toUpperCase();
 
-    if (currentStatus === 'successful' || data.response_code === 200) {
-      // Payment IS COMPLETED AND CONFIRMED by user on phone! Upgrade profile now.
+    if (status === 'SUCCESS' || status === 'SUCCESSFUL') {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({ subscription_tier: 'premium' })
@@ -192,7 +170,7 @@ export async function checkTalyPayStatus(
       await supabase.from('student_activities').insert({
         user_id: userId,
         activity_type: 'exam',
-        title: 'Abonnement Premium Activé (TalyPay)',
+        title: 'Abonnement Premium Activé (SasPay)',
         detail: `Opérateur : ${operator} (${phone}) · Réf: ${paymentRef}`,
       });
 
@@ -203,17 +181,17 @@ export async function checkTalyPayStatus(
       return { ok: true, status: 'successful' };
     }
 
-    if (currentStatus === 'pending' || currentStatus === 'created') {
+    if (status === 'PENDING') {
       return { ok: true, status: 'pending' };
     }
 
     return {
       ok: false,
       status: 'failed',
-      error: data.message || 'Paiement non confirmé ou annulé sur votre téléphone.',
+      error: json.message || 'Paiement non confirmé ou rejeté sur votre téléphone.',
     };
   } catch (err: any) {
-    console.error('TalyPay check status error:', err);
-    return { ok: false, status: 'error', error: 'Impossible de vérifier le statut TalyPay.' };
+    console.error('SasPay verify error:', err);
+    return { ok: false, status: 'error', error: 'Impossible de vérifier le statut SasPay.' };
   }
 }
