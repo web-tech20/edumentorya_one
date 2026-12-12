@@ -56,11 +56,9 @@ export async function initiateTalyPayPayment(
   };
 
   if (!apiKey) {
-    // Fallback in case API key is not yet set
     return {
-      ok: true,
-      paymentRef: `mock-sas-${Date.now()}`,
-      message: 'Paiement simulé (Renseignez SASPAY_API_KEY dans .env.local)',
+      ok: false,
+      error: 'Clé API SasPay (SASPAY_API_KEY) non configurée dans .env.local',
     };
   }
 
@@ -125,25 +123,8 @@ export async function checkTalyPayStatus(
 
   const apiKey = getSasPayApiKey();
 
-  if (!apiKey || paymentRef.startsWith('mock-sas-')) {
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({ subscription_tier: 'premium' })
-      .eq('id', userId);
-
-    if (!updateError) {
-      await supabase.from('student_activities').insert({
-        user_id: userId,
-        activity_type: 'exam',
-        title: 'Abonnement Premium Activé (Mock SasPay)',
-        detail: `Opérateur : ${operator} (${phone})`,
-      });
-      revalidatePath('/dashboard');
-      revalidatePath('/formules');
-      revalidatePath('/profil');
-    }
-
-    return { ok: true, status: 'successful' };
+  if (!apiKey) {
+    return { ok: false, status: 'error', error: 'Clé API SasPay non configurée.' };
   }
 
   try {

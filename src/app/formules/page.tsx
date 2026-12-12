@@ -462,7 +462,7 @@ export default function FormulesPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest text-primary">
-                      <Smartphone className="h-3.5 w-3.5" /> Mobile Money TalyPay
+                      <Smartphone className="h-3.5 w-3.5" /> Mobile Money SasPay
                     </span>
                     <h2 id="checkout-title" className="mt-2 font-poppins text-xl font-bold text-petrol">
                       Activer {checkoutPlan.name}
