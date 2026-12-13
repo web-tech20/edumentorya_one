@@ -12,13 +12,20 @@ export type CheckStatusResult =
   | { ok: true; status: 'successful' | 'pending' }
   | { ok: false; status?: 'failed' | 'error'; error: string };
 
-function getSasPayApiKey(): string {
-  return (
+function getSasPayConfig() {
+  const apiKey = (
     process.env.SASPAY_API_KEY ||
     process.env.SAS_PAY_API_KEY ||
     process.env.NEXT_PUBLIC_SASPAY_API_KEY ||
     ''
   ).trim().replace(/^["']|["']$/g, '');
+
+  const isTest = apiKey.startsWith('sk_test_');
+  const baseUrl = isTest
+    ? 'https://sandbox-api.saspay.me/api/v1'
+    : 'https://api.saspay.me/api/v1';
+
+  return { apiKey, baseUrl };
 }
 
 export async function initiateTalyPayPayment(
@@ -47,7 +54,7 @@ export async function initiateTalyPayPayment(
   const { data: { user } } = await supabase.auth.getUser();
   const userEmail = user?.email || 'etudiant@edumentorya.bj';
 
-  const apiKey = getSasPayApiKey();
+  const { apiKey, baseUrl } = getSasPayConfig();
   const formattedTel = cleanedPhone.startsWith('+') ? cleanedPhone : `+229${cleanedPhone.replace(/^229/, '')}`;
   const idempotencyKey = 'idempotency-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9);
 
@@ -79,7 +86,7 @@ export async function initiateTalyPayPayment(
       },
     };
 
-    const res = await fetch('https://api.saspay.me/api/v1/payments/softpay/', {
+    const res = await fetch(`${baseUrl}/payments/softpay/`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
@@ -123,14 +130,14 @@ export async function checkTalyPayStatus(
     return { ok: false, status: 'error', error: 'Session expirée. Veuillez vous reconnecter.' };
   }
 
-  const apiKey = getSasPayApiKey();
+  const { apiKey, baseUrl } = getSasPayConfig();
 
   if (!apiKey) {
     return { ok: false, status: 'error', error: 'Clé API SasPay non détectée sur le serveur. Effectuez un Redeploy sur Vercel.' };
   }
 
   try {
-    const res = await fetch(`https://api.saspay.me/api/v1/payments/${paymentRef}/verify/`, {
+    const res = await fetch(`${baseUrl}/payments/${paymentRef}/verify/`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${apiKey}`,
