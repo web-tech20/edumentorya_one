@@ -145,9 +145,16 @@ export async function checkTalyPayStatus(
     });
 
     const json = await res.json();
-    const status = String(json.data?.status || json.status || '').toUpperCase();
+    const status = String(json.data?.status || json.status || json.data?.state || json.state || '').toUpperCase();
+    const isSuccess =
+      status === 'SUCCESS' ||
+      status === 'SUCCESSFUL' ||
+      status === 'COMPLETED' ||
+      status === 'PAID' ||
+      json.success === true ||
+      json.code === 200;
 
-    if (status === 'SUCCESS' || status === 'SUCCESSFUL') {
+    if (isSuccess) {
       const { error: updateError } = await supabase
         .from('profiles')
         .update({ subscription_tier: 'premium' })

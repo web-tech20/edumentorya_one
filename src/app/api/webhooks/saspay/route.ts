@@ -7,11 +7,18 @@ export async function POST(request: Request) {
     console.log('SasPay Webhook received:', JSON.stringify(body, null, 2));
 
     const eventData = body?.data || body;
-    const status = String(eventData?.status || eventData?.state || '').toUpperCase();
-    const paymentId = eventData?.id || eventData?.payment_ref;
-    const customerEmail = eventData?.customer?.email || eventData?.email;
+    const status = String(eventData?.status || eventData?.state || body?.status || '').toUpperCase();
+    const paymentId = eventData?.id || eventData?.payment_ref || body?.id;
+    const customerEmail = eventData?.customer?.email || eventData?.email || body?.customer?.email;
 
-    if ((status === 'SUCCESS' || status === 'SUCCESSFUL') && (paymentId || customerEmail)) {
+    const isSuccess =
+      status === 'SUCCESS' ||
+      status === 'SUCCESSFUL' ||
+      status === 'COMPLETED' ||
+      status === 'PAID' ||
+      body?.success === true;
+
+    if (isSuccess && (paymentId || customerEmail)) {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
       const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -22,21 +29,12 @@ export async function POST(request: Request) {
 
         let userId: string | null = null;
 
-        // Find user by email if available
         if (customerEmail) {
-          const { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('id')
-            .eq('id', customerEmail) // or check auth.users via admin
-            .maybeSingle();
-
-          if (profile) userId = profile.id;
-        }
-
-        if (!userId && customerEmail) {
-          const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
-          const found = usersData?.users?.find((u) => u.email === customerEmail);
-          if (found) userId = found.id;
+          const { data: usersData, error: listError } = await supabaseAdmin.auth.admin.listUsers();
+          if (!listError && usersData?.users) {
+            const found = usersData.users.find((u) => u.email?.toLowerCase() === customerEmail.toLowerCase());
+            if (found) userId = found.id;
+          }
         }
 
         if (userId) {
@@ -51,6 +49,9 @@ export async function POST(request: Request) {
             title: 'Abonnement Premium Activé (Webhook SasPay)',
             detail: `Paiement ID: ${paymentId}`,
           });
+          console.log(`Webhook successfully upgraded user ${userId} to premium.`);
+        } else {
+          console.warn(`Webhook received success for ${customerEmail}, but user not found in Supabase.`);
         }
       }
     }
