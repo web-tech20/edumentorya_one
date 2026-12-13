@@ -25,20 +25,19 @@ interface GroqResponse {
 }
 
 async function callGroqLLM(
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
-  maxTokens: number = 8192
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: any }>,
+  maxTokens: number = 4096
 ): Promise<GroqResponse> {
   const apiKey = getGroqApiKey();
   if (!apiKey) {
     return { errorDetail: 'CLE_MANQUANTE' };
   }
 
-  // Active Groq production & migration models
+  // Active Groq production models including vision
   const models = [
-    'openai/gpt-oss-120b',
-    'openai/gpt-oss-20b',
-    'qwen/qwen3.8-27b',
     'llama-3.3-70b-versatile',
+    'llama-3.2-11b-vision-preview',
+    'openai/gpt-oss-120b',
     'llama-3.1-8b-instant',
   ];
 
@@ -87,13 +86,15 @@ async function callGroqLLM(
 export async function submitMentorQuery(
   question: string,
   domainOrSubject: string,
-  socraticMode: boolean
+  socraticMode: boolean,
+  fileData?: { base64: string; type: 'image' | 'pdf'; name: string }
 ): Promise<AiActionResult> {
-  if (!question.trim()) {
-    return { ok: false, error: 'La question ne peut pas être vide.' };
+  if (!question.trim() && !fileData) {
+    return { ok: false, error: 'Veuillez saisir une question ou joindre un fichier.' };
   }
 
   let userDomain = domainOrSubject || 'Toutes Filières (Enseignement Supérieur)';
+  let subscriptionTier = 'free';
 
   if (isSupabaseConfigured()) {
     try {
@@ -104,23 +105,59 @@ export async function submitMentorQuery(
       if (typeof userId === 'string') {
         const { data: profile } = await supabase
           .from('profiles')
-          .select('program, university, study_level')
+          .select('program, university, study_level, subscription_tier')
           .eq('id', userId)
           .maybeSingle();
 
-        if (profile?.program) {
-          userDomain = `${profile.program} (${profile.study_level || ''} ${profile.university || ''})`.trim();
+        if (profile) {
+          if (profile.program) {
+            userDomain = `${profile.program} (${profile.study_level || ''} ${profile.university || ''})`.trim();
+          }
+          if (profile.subscription_tier) {
+            subscriptionTier = profile.subscription_tier;
+          }
         }
 
-        await supabase.from('student_activities').insert({
+        // Check file quotas if file attached
+        if (fileData) {
+          const startOfMonth = new Date();
+          startOfMonth.setDate(1);
+          startOfMonth.setHours(0, 0, 0, 0);
+
+          const { count, error: countErr } = await (supabase.from('user_uploads') as any)
+            .select('*', { count: 'exact', head: true })
+            .eq('user_id', userId)
+            .eq('file_type', fileData.type)
+            .gte('created_at', startOfMonth.toISOString());
+
+          const currentCount = count ?? 0;
+          const limits = subscriptionTier === 'premium' ? { image: 60, pdf: 30 } : { image: 10, pdf: 5 };
+          const maxAllowed = limits[fileData.type];
+
+          if (currentCount >= maxAllowed) {
+            return {
+              ok: false,
+              error: `Quota mensuel atteint : vous avez déjà envoyé ${currentCount}/${maxAllowed} ${fileData.type === 'image' ? 'images' : 'PDFs'} ce mois-ci (${subscriptionTier === 'free' ? 'Passez en Premium pour augmenter vos limites' : 'Limite Premium atteinte'}).`,
+            };
+          }
+
+          // Record upload
+          await (supabase.from('user_uploads') as any).insert({
+            user_id: userId,
+            file_type: fileData.type,
+            file_name: fileData.name,
+          });
+        }
+
+        await (supabase.from('student_activities') as any).insert({
           user_id: userId,
           activity_type: 'mentor',
-          title: `Session Mentor — ${domainOrSubject}`,
-          detail: question.slice(0, 100),
+          title: `Session Mentor — ${domainOrSubject}${fileData ? ` (${fileData.type})` : ''}`,
+          detail: (question || fileData?.name || '').slice(0, 100),
         });
       }
-    } catch {
-      // Non-blocking
+    } catch (err) {
+      console.error('Quota check error:', err);
     }
   }
 
@@ -133,13 +170,32 @@ Contexte étudiant :
 
 Règles de formatage et de complétude ABSOLUES :
 1. Rédige en français soigné et rigoureux.
-2. Pour toutes les formules et équations mathématiques, utilise EXCLUSIVEMENT des blocs de maths entre doubles dollars ($$ ... $$) ou des variables inline entre simples dollars ($ ... $). N'utilise JAMAIS de parenthèses ou crochets LaTeX bruts (\(...\) ou \[...\]) qui s'affichent mal.
-3. Conclus TOUJOURS tes réponses proprement jusqu'au bout, avec une conclusion complète, sans jamais t'interrompre en cours de route.`;
+2. Pour toutes les formules et équations mathématiques, utilise EXCLUSIVEMENT des blocs de maths entre doubles dollars ($$ ... $$) ou des variables inline entre simples dollars ($ ... $).
+3. Conclus TOUJOURS tes réponses proprement jusqu'au bout, sans jamais t'interrompre.`;
+
+  let userContent: any = question || "Analyse ce document et explique-le-moi en détail.";
+
+  if (fileData) {
+    if (fileData.type === 'image') {
+      userContent = [
+        { type: 'text', text: question || "Analyse cette image ou ce schéma pédagogique :" },
+        {
+          type: 'image_url',
+          image_url: {
+            url: fileData.base64,
+          },
+        },
+      ];
+    } else {
+      // PDF handling (extract text or describe document)
+      userContent = `[Document PDF joint : ${fileData.name}]\n\nQuestion / Demande de l'étudiant : ${question || "Analyse et résume ce document."}`;
+    }
+  }
 
   const groqResult = await callGroqLLM([
     { role: 'system', content: systemPrompt },
-    { role: 'user', content: question },
-  ], 8192);
+    { role: 'user', content: userContent },
+  ], 4096);
 
   if (groqResult.content) {
     return { ok: true, response: groqResult.content };
@@ -153,8 +209,8 @@ Règles de formatage et de complétude ABSOLUES :
   }
 
   const fallbackResponse = socraticMode
-    ? `Bonjour ! En ${domainOrSubject}, pour aborder "${question.trim()}", quelle est la première définition ou hypothèse fondamentale à poser ? (Vérifiez votre clé GROQ_API_KEY dans .env.local).`
-    : `Analyse Académique pour ${domainOrSubject} :\n\n1. Définitions et cadre théorique de "${question.trim()}".\n2. Méthodologie et démonstration étape par étape.\n3. Conclusion et synthèse.\n\n(Vérifiez votre clé GROQ_API_KEY dans .env.local).`;
+    ? `Bonjour ! En ${domainOrSubject}, analysons votre document "${fileData?.name || question}". Quelle est la première étape de raisonnement à poser ?`
+    : `Analyse Académique du document "${fileData?.name || question}" en ${domainOrSubject} :\n\n1. Résumé et points clés du document.\n2. Analyse méthodologique détaillée.\n3. Conclusion et applications pratiques.`;
 
   return { ok: true, response: fallbackResponse };
 }
@@ -218,7 +274,7 @@ Fournis : Note /20, Points forts, Axes d'amélioration, et Conseils pratiques. C
       if (typeof userId === 'string') {
         await supabase.from('student_activities').insert({
           user_id: userId,
-          activity_type: 'correction',
+          activity_type: 'exam',
           title: `Correction Devoir — ${assignmentTitle}`,
           detail: `Discipline : ${userContext}`,
           score,

@@ -18,6 +18,9 @@ import {
   Trash2,
   X,
   MessageSquare,
+  Paperclip,
+  FileText,
+  Image as ImageIcon,
 } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -39,6 +42,8 @@ interface ChatMessage {
   steps?: MentorStep[];
   suggestions?: string[];
   timestamp: string;
+  fileName?: string;
+  fileType?: "image" | "pdf";
 }
 
 interface ChatConversation {
@@ -67,11 +72,11 @@ const initialMessages: ChatMessage[] = [
     id: "m-1",
     role: "mentor",
     content:
-      "Bonjour ! Je suis votre mentor académique IA. Posez-moi vos questions de cours, de méthodologie ou d'exercices dans n'importe quelle discipline.",
+      "Bonjour ! Je suis votre mentor académique IA. Posez-moi vos questions de cours, envoyez des photos de schémas ou des fichiers PDF (limites : 10 images et 5 PDF/mois en Gratuit, 60 images et 30 PDF/mois en Premium).",
     suggestions: [
       "Expliquer un théorème clé",
       "Corrigé d'exercice pas à pas",
-      "Méthode de dissertation",
+      "Analyser un schéma ou document PDF",
     ],
     timestamp: "Maintenant",
   },
@@ -89,8 +94,11 @@ function MentorWorkspace() {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const [input, setInput] = useState("");
+  const [attachedFile, setAttachedFile] = useState<{ base64: string; type: "image" | "pdf"; name: string } | null>(null);
   const [isTyping, setIsTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const handledTopicRef = useRef<string | null>(null);
 
@@ -112,7 +120,6 @@ function MentorWorkspace() {
       // fallback
     }
 
-    // Default initial conversation
     const defaultId = `conv-${Date.now()}`;
     const initialConv: ChatConversation = {
       id: defaultId,
@@ -163,9 +170,52 @@ function MentorWorkspace() {
     });
   }, [messages, isTyping]);
 
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast({
+        title: "Fichier trop volumineux",
+        description: "La taille maximale autorisée est de 10 Mo.",
+        tone: "warning",
+      });
+      return;
+    }
+
+    const isImage = file.type.startsWith("image/");
+    const isPdf = file.type === "application/pdf";
+
+    if (!isImage && !isPdf) {
+      toast({
+        title: "Format non pris en charge",
+        description: "Veuillez joindre une image (JPEG, PNG) ou un fichier PDF.",
+        tone: "warning",
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result as string;
+      setAttachedFile({
+        base64,
+        type: isImage ? "image" : "pdf",
+        name: file.name,
+      });
+      toast({
+        title: isImage ? "Image jointe" : "PDF joint",
+        description: file.name,
+        tone: "success",
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
   const sendPrompt = async (rawText: string) => {
     const text = rawText.trim();
-    if (!text || isTyping) return;
+    if ((!text && !attachedFile) || isTyping) return;
 
     const nowLabel = new Intl.DateTimeFormat("fr-FR", {
       hour: "2-digit",
@@ -175,19 +225,23 @@ function MentorWorkspace() {
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: "user",
-      content: text,
+      content: text || (attachedFile ? `[Fichier joint : ${attachedFile.name}]` : ""),
       timestamp: nowLabel,
+      fileName: attachedFile?.name,
+      fileType: attachedFile?.type,
     };
 
     setMessages((prev) => [...prev, userMsg]);
+    const fileToSend = attachedFile;
     setInput("");
+    setAttachedFile(null);
     setIsTyping(true);
 
-    const result = await submitMentorQuery(text, selectedSubject, socraticMode);
+    const result = await submitMentorQuery(text, selectedSubject, socraticMode, fileToSend || undefined);
 
     if (!result.ok && result.error) {
       toast({
-        title: "Erreur Groq API",
+        title: "Avertissement Quota / IA",
         description: result.error,
         tone: "warning",
       });
@@ -297,7 +351,7 @@ function MentorWorkspace() {
             </div>
             <div>
               <h1 className="font-poppins text-lg font-bold leading-tight text-petrol md:text-xl">
-                Mentor IA
+                Mentor IA Multimodal
               </h1>
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-secondary">
                 {socraticMode ? "Mode Socratique · Guidé" : "Expert Académique · Direct"}
@@ -382,6 +436,13 @@ function MentorWorkspace() {
                         : "rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base text-petrol w-full"
                     )}
                   >
+                    {msg.fileName && (
+                      <div className="mb-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold">
+                        {msg.fileType === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                        <span>{msg.fileName}</span>
+                      </div>
+                    )}
+
                     {msg.role === "user" ? (
                       <p>{msg.content}</p>
                     ) : (
@@ -457,7 +518,7 @@ function MentorWorkspace() {
                   exit={{ opacity: 0 }}
                   className="flex max-w-[200px] items-center gap-2 rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base px-4 py-3 shadow-level-1"
                 >
-                  <span className="text-xs font-semibold text-petrol/60">Le mentor réfléchit</span>
+                  <span className="text-xs font-semibold text-petrol/60">Le mentor analyse</span>
                   <span className="flex gap-1">
                     {[0, 1, 2].map((dot) => (
                       <motion.span
@@ -477,8 +538,33 @@ function MentorWorkspace() {
             </AnimatePresence>
           </div>
 
+          {/* Attached File Preview */}
+          {attachedFile && (
+            <div className="mx-4 mb-2 flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs font-semibold text-primary">
+              <div className="flex items-center gap-2 truncate">
+                {attachedFile.type === "image" ? <ImageIcon className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
+                <span className="truncate">Fichier joint : {attachedFile.name}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedFile(null)}
+                className="rounded-full p-1 hover:bg-primary/20"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Input Bar */}
           <div className="border-t border-border-subtle bg-surface-base p-4 md:p-5">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              className="hidden"
+              onChange={handleFileSelect}
+            />
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -489,7 +575,7 @@ function MentorWorkspace() {
               <button
                 type="button"
                 onClick={toggleSocratic}
-                title={socraticMode ? "Mode Socratique actif (guidage par questions)" : "Mode Explication directe actif"}
+                title={socraticMode ? "Mode Socratique actif" : "Mode Direct actif"}
                 className={cn(
                   "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-all",
                   socraticMode
@@ -500,11 +586,20 @@ function MentorWorkspace() {
                 <Lightbulb className="h-5 w-5" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                title="Joindre une image ou un PDF (Limites : 10 images / 5 PDF en Gratuit · 60 images / 30 PDF en Premium)"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-border-subtle bg-surface-canvas text-petrol/70 transition hover:border-primary/40 hover:text-primary"
+              >
+                <Paperclip className="h-5 w-5" />
+              </button>
+
               <input
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={`Posez votre question en ${selectedSubject}…`}
+                placeholder={`Posez votre question en ${selectedSubject} ou commentez le fichier joint…`}
                 className="h-12 flex-1 rounded-2xl border border-border-subtle bg-surface-canvas/50 px-4 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:bg-surface-base focus:ring-2 focus:ring-primary/15"
               />
 
@@ -512,7 +607,7 @@ function MentorWorkspace() {
                 type="submit"
                 variant="primary"
                 size="md"
-                disabled={!input.trim() || isTyping}
+                disabled={(!input.trim() && !attachedFile) || isTyping}
                 icon={Send}
               >
                 Envoyer
