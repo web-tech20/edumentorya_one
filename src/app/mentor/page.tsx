@@ -90,6 +90,7 @@ function MentorWorkspace() {
   const { toast } = useToast();
   const [selectedSubject, setSelectedSubject] = useState<string>("Mon Domaine Profil");
   const [customSubjectInput, setCustomSubjectInput] = useState<string>("");
+  const [subjectPickerOpen, setSubjectPickerOpen] = useState<boolean>(false);
   const [socraticMode, setSocraticMode] = useState(false);
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -384,59 +385,86 @@ function MentorWorkspace() {
           </div>
         </header>
 
-        {/* Domain / Subject Selection & Custom Input */}
-        <div className="mb-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-secondary">
-              Matière active (Hyperparamètre IA) : <span className="text-primary font-extrabold">{selectedSubject}</span>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {defaultPresets.map((preset) => {
-              const active = selectedSubject === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => {
-                    setSelectedSubject(preset);
-                    setCustomSubjectInput("");
-                    toast({ title: `Matière sélectionnée : ${preset}`, tone: "info" });
-                  }}
-                  className={cn(
-                    "relative shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all",
-                    active ? "bg-primary text-white shadow-level-1" : "bg-surface-base text-petrol/70 hover:bg-surface-canvas hover:text-petrol border border-border-subtle"
-                  )}
-                >
-                  {preset}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Custom Subject Input */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <input
-              type="text"
-              value={customSubjectInput}
-              onChange={(e) => setCustomSubjectInput(e.target.value)}
-              placeholder="Ou saisissez votre propre matière (ex: Droit des contrats, Biologie cellulaire...)"
-              className="h-11 flex-1 rounded-xl border border-border-subtle bg-surface-base px-3.5 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
-            />
+        {/* Subject Bar & Collapsible Picker */}
+        <div className="mb-2 space-y-2">
+          <div className="flex items-center justify-between rounded-2xl border border-border-subtle bg-surface-base px-4 py-2.5 shadow-level-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse shrink-0" />
+              <div className="min-w-0 truncate">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-secondary">Matière active (IA)</p>
+                <p className="text-xs font-extrabold text-petrol truncate">{selectedSubject}</p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => {
-                if (!customSubjectInput.trim()) return;
-                const subj = customSubjectInput.trim();
-                setSelectedSubject(subj);
-                toast({ title: `Matière personnalisée définie : ${subj}`, tone: "success" });
-              }}
-              className="h-11 rounded-xl bg-primary px-5 text-xs md:text-sm font-bold text-white transition hover:bg-primary-dark shadow-level-1 shrink-0"
+              onClick={() => setSubjectPickerOpen(!subjectPickerOpen)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20 shrink-0"
             >
-              Appliquer
+              <span>{subjectPickerOpen ? "Masquer" : "Changer de matière"}</span>
             </button>
           </div>
+
+          <AnimatePresence>
+            {subjectPickerOpen && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-base p-4 shadow-level-2 space-y-3"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-secondary">
+                  Choisissez une discipline ou saisissez votre matière :
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {defaultPresets.map((preset) => {
+                    const active = selectedSubject === preset;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSubject(preset);
+                          setCustomSubjectInput("");
+                          setSubjectPickerOpen(false);
+                          toast({ title: `Matière sélectionnée : ${preset}`, tone: "info" });
+                        }}
+                        className={cn(
+                          "relative shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all",
+                          active ? "bg-primary text-white shadow-level-1" : "bg-surface-canvas text-petrol/70 hover:bg-surface-base hover:text-petrol border border-border-subtle"
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Custom Subject Input */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={customSubjectInput}
+                    onChange={(e) => setCustomSubjectInput(e.target.value)}
+                    placeholder="Ou saisissez votre propre matière (ex: Droit des contrats...)"
+                    className="h-11 flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3.5 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!customSubjectInput.trim()) return;
+                      const subj = customSubjectInput.trim();
+                      setSelectedSubject(subj);
+                      setSubjectPickerOpen(false);
+                      toast({ title: `Matière personnalisée définie : ${subj}`, tone: "success" });
+                    }}
+                    className="h-11 rounded-xl bg-primary px-5 text-xs md:text-sm font-bold text-white transition hover:bg-primary-dark shadow-level-1 shrink-0"
+                  >
+                    Appliquer
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Chat Area */}

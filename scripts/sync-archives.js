@@ -6,14 +6,22 @@ const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-if (!supabaseUrl || !supabaseKey) {
-  console.error("Supabase URL or Key missing in .env.");
+if (!supabaseUrl || !supabaseServiceKey) {
+  console.error("❌ Erreur : SUPABASE_SERVICE_ROLE_KEY est requise dans votre fichier .env pour effectuer la synchronisation.");
+  console.error("👉 Récupérez votre clé secrète 'service_role' dans Supabase Dashboard > Project Settings > API.");
   process.exit(1);
 }
 
-const supabase = createClient(supabaseUrl, supabaseKey);
+const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+  global: {
+    headers: {
+      Authorization: `Bearer ${supabaseServiceKey}`
+    }
+  }
+});
 
 const docsDir = path.join(__dirname, '../Documentation-numerote-20261222T105006Z-1-001/Documentation-numerote');
 
@@ -76,18 +84,46 @@ async function syncArchives() {
     const code = codeMatch ? codeMatch[0] : "EXAM";
 
     console.log(`Inserting metadata for ${title}...`);
-    const { error: dbErr } = await supabase.from('archives').upsert({
-      title,
-      university,
-      year,
-      exam_type: "Examen Officiel",
-      code,
-      price: "Gratuit",
-      duration: "3h00",
-      summary: `Épreuve officielle issue du fonds documentaire officiel de l'UAC. Fichier source : ${file}`,
-      sample_question: `Consultez le document PDF complet pour voir l'énoncé détaillé de l'épreuve de ${title}.`,
-      file_url: publicUrl
-    }, { onConflict: 'title' });
+    const { data: existing } = await supabase
+      .from('archives')
+      .select('id')
+      .eq('title', title)
+      .maybeSingle();
+
+    let dbErr = null;
+    if (existing) {
+      const { error } = await supabase
+        .from('archives')
+        .update({
+          university,
+          year,
+          exam_type: "Examen Officiel",
+          code,
+          price: "Gratuit",
+          duration: "3h00",
+          summary: `Épreuve officielle issue du fonds documentaire officiel de l'UAC. Fichier source : ${file}`,
+          sample_question: `Consultez le document PDF complet pour voir l'énoncé détaillé de l'épreuve de ${title}.`,
+          file_url: publicUrl
+        })
+        .eq('id', existing.id);
+      dbErr = error;
+    } else {
+      const { error } = await supabase
+        .from('archives')
+        .insert({
+          title,
+          university,
+          year,
+          exam_type: "Examen Officiel",
+          code,
+          price: "Gratuit",
+          duration: "3h00",
+          summary: `Épreuve officielle issue du fonds documentaire officiel de l'UAC. Fichier source : ${file}`,
+          sample_question: `Consultez le document PDF complet pour voir l'énoncé détaillé de l'épreuve de ${title}.`,
+          file_url: publicUrl
+        });
+      dbErr = error;
+    }
 
     if (dbErr) {
       console.error(`Error inserting DB record for ${file}:`, dbErr.message);
