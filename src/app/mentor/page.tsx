@@ -289,7 +289,7 @@ function MentorWorkspace() {
   function handleSelectChat(conv: ChatConversation) {
     setActiveConvId(conv.id);
     setMessages(conv.messages);
-    setSelectedSubject((conv.domain as Subject) || "Mon Domaine Profil");
+    setSelectedSubject(conv.domain || "Mon Domaine Profil");
     setHistoryOpen(false);
   }
 

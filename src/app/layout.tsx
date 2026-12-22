@@ -62,6 +62,8 @@ export const metadata: Metadata = {
   },
 };
 
+import { PwaRegistrar } from "@/components/ui/PwaRegistrar";
+
 export default function RootLayout({
   children,
 }: {
@@ -74,6 +76,13 @@ export default function RootLayout({
       data-theme="light"
       suppressHydrationWarning
     >
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#015F67" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Edumentorya" />
+      </head>
       <body className="overflow-x-hidden bg-surface-canvas font-sans text-petrol selection:bg-primary/15">
         <div
           aria-hidden="true"
@@ -82,6 +91,7 @@ export default function RootLayout({
         <ThemeProvider>
           <ToastProvider>
             <AppShell>{children}</AppShell>
+            <PwaRegistrar />
           </ToastProvider>
         </ThemeProvider>
       </body>
