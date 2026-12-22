@@ -54,7 +54,7 @@ interface ChatConversation {
   updatedAt: number;
 }
 
-const domains = [
+const defaultPresets = [
   "Mon Domaine Profil",
   "Droit & Politiques",
   "Médecine & Santé",
@@ -65,14 +65,12 @@ const domains = [
   "Lettres & Philo",
 ] as const;
 
-type Subject = (typeof domains)[number];
-
 const initialMessages: ChatMessage[] = [
   {
     id: "m-1",
     role: "mentor",
     content:
-      "Bonjour ! Je suis votre mentor académique IA. Posez-moi vos questions de cours, envoyez des photos de schémas ou des fichiers PDF (limites : 10 images et 5 PDF/mois en Gratuit, 60 images et 30 PDF/mois en Premium).",
+      "Bonjour ! Je suis votre mentor académique IA. Choisissez ou saisissez votre matière ci-dessous, puis posez-moi vos questions de cours, envoyez des photos de schémas ou des fichiers PDF.",
     suggestions: [
       "Expliquer un théorème clé",
       "Corrigé d'exercice pas à pas",
@@ -85,7 +83,8 @@ const initialMessages: ChatMessage[] = [
 function MentorWorkspace() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [selectedSubject, setSelectedSubject] = useState<Subject>("Mon Domaine Profil");
+  const [selectedSubject, setSelectedSubject] = useState<string>("Mon Domaine Profil");
+  const [customSubjectInput, setCustomSubjectInput] = useState<string>("");
   const [socraticMode, setSocraticMode] = useState(false);
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -112,7 +111,7 @@ function MentorWorkspace() {
           setConversations(parsed);
           setActiveConvId(parsed[0].id);
           setMessages(parsed[0].messages);
-          setSelectedSubject((parsed[0].domain as Subject) || "Mon Domaine Profil");
+          setSelectedSubject(parsed[0].domain || "Mon Domaine Profil");
           return;
         }
       }
@@ -380,31 +379,59 @@ function MentorWorkspace() {
           </div>
         </header>
 
-        {/* Domain Pills */}
-        <div className="mb-3 flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-          {domains.map((domain) => {
-            const active = selectedSubject === domain;
-            return (
-              <button
-                key={domain}
-                type="button"
-                onClick={() => setSelectedSubject(domain)}
-                className={cn(
-                  "relative shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors",
-                  active ? "text-white" : "bg-surface-base text-petrol/65 hover:text-petrol"
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="mentorSubjectPill"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-primary shadow-level-1"
-                  />
-                )}
-                <span className="relative z-10">{domain}</span>
-              </button>
-            );
-          })}
+        {/* Domain / Subject Selection & Custom Input */}
+        <div className="mb-4 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-secondary">
+              Matière active (Hyperparamètre IA) : <span className="text-primary font-extrabold">{selectedSubject}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {defaultPresets.map((preset) => {
+              const active = selectedSubject === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSubject(preset);
+                    setCustomSubjectInput("");
+                    toast({ title: `Matière sélectionnée : ${preset}`, tone: "info" });
+                  }}
+                  className={cn(
+                    "relative shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all",
+                    active ? "bg-primary text-white shadow-level-1" : "bg-surface-base text-petrol/70 hover:bg-surface-canvas hover:text-petrol border border-border-subtle"
+                  )}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Custom Subject Input */}
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={customSubjectInput}
+              onChange={(e) => setCustomSubjectInput(e.target.value)}
+              placeholder="Ou saisissez votre propre matière (ex: Droit des contrats, Biologie cellulaire, Algorithmique...)"
+              className="h-10 flex-1 rounded-xl border border-border-subtle bg-surface-base px-3.5 text-xs font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!customSubjectInput.trim()) return;
+                const subj = customSubjectInput.trim();
+                setSelectedSubject(subj);
+                toast({ title: `Matière personnalisée définie : ${subj}`, tone: "success" });
+              }}
+              className="h-10 rounded-xl bg-primary px-4 text-xs font-bold text-white transition hover:bg-primary-dark shadow-level-1"
+            >
+              Appliquer
+            </button>
+          </div>
         </div>
 
         {/* Chat Area */}
@@ -668,42 +695,60 @@ function MentorWorkspace() {
                 </IslandButton>
               </div>
 
-              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1 scrollbar-hide">
+              <div className="flex-1 overflow-y-auto space-y-4 pr-1 scrollbar-hide">
                 {conversations.length > 0 ? (
-                  conversations.map((conv) => {
-                    const active = conv.id === activeConvId;
-                    return (
-                      <div
-                        key={conv.id}
-                        onClick={() => handleSelectChat(conv)}
-                        className={cn(
-                          "group relative flex items-center justify-between rounded-2xl border p-4 text-left transition cursor-pointer",
-                          active
-                            ? "border-primary bg-primary/[0.08] shadow-level-1"
-                            : "border-border-subtle bg-surface-canvas/50 hover:border-primary/40 hover:bg-surface-canvas"
-                        )}
-                      >
-                        <div className="flex items-start gap-3 min-w-0 flex-1">
-                          <MessageSquare className={cn("mt-0.5 h-4 w-4 shrink-0", active ? "text-primary" : "text-petrol/40")} />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-petrol truncate">{conv.title}</p>
-                            <p className="mt-0.5 text-[10px] font-semibold text-petrol/50">
-                              {conv.domain} · {new Date(conv.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
-                            </p>
-                          </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteChat(e, conv.id)}
-                          title="Supprimer la conversation"
-                          className="opacity-0 group-hover:opacity-100 rounded-lg p-1.5 text-petrol/40 hover:bg-red-500/10 hover:text-red-600 transition"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                  Object.entries(
+                    conversations.reduce((acc, conv) => {
+                      const subj = conv.domain || "Mon Domaine Profil";
+                      if (!acc[subj]) acc[subj] = [];
+                      acc[subj].push(conv);
+                      return acc;
+                    }, {} as Record<string, ChatConversation[]>)
+                  ).map(([subject, convs]) => (
+                    <div key={subject} className="space-y-2">
+                      <div className="sticky top-0 z-10 bg-surface-base py-1">
+                        <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 font-poppins text-[10px] font-bold uppercase tracking-wider text-primary">
+                          📚 {subject} ({convs.length})
+                        </span>
                       </div>
-                    );
-                  })
+                      <div className="space-y-2 pl-1">
+                        {convs.map((conv) => {
+                          const active = conv.id === activeConvId;
+                          return (
+                            <div
+                              key={conv.id}
+                              onClick={() => handleSelectChat(conv)}
+                              className={cn(
+                                "group relative flex items-center justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer",
+                                active
+                                  ? "border-primary bg-primary/[0.08] shadow-level-1"
+                                  : "border-border-subtle bg-surface-canvas/50 hover:border-primary/40 hover:bg-surface-canvas"
+                              )}
+                            >
+                              <div className="flex items-start gap-3 min-w-0 flex-1">
+                                <MessageSquare className={cn("mt-0.5 h-4 w-4 shrink-0", active ? "text-primary" : "text-petrol/40")} />
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-bold text-petrol truncate">{conv.title}</p>
+                                  <p className="mt-0.5 text-[10px] font-semibold text-petrol/50">
+                                    {new Date(conv.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={(e) => handleDeleteChat(e, conv.id)}
+                                title="Supprimer la conversation"
+                                className="opacity-0 group-hover:opacity-100 rounded-lg p-1.5 text-petrol/40 hover:bg-red-500/10 hover:text-red-600 transition"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))
                 ) : (
                   <p className="py-12 text-center text-xs text-petrol/50">
                     Aucune conversation enregistrée.

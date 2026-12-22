@@ -130,6 +130,17 @@ export async function checkTalyPayStatus(
     return { ok: false, status: 'error', error: 'Session expirée. Veuillez vous reconnecter.' };
   }
 
+  // 1. Check if webhook already upgraded the user in Supabase
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('subscription_tier')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (profile?.subscription_tier === 'premium') {
+    return { ok: true, status: 'successful' };
+  }
+
   const { apiKey, baseUrl } = getSasPayConfig();
 
   if (!apiKey) {

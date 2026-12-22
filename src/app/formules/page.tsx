@@ -228,11 +228,11 @@ export default function FormulesPage() {
         return;
       }
 
-      // If still pending, poll again in 3 seconds (up to 40 attempts / 2 minutes)
+      // If still pending, poll again in 3 seconds (up to 100 attempts / 5 minutes)
       setPollAttempt((prev) => {
-        if (prev >= 40) {
+        if (prev >= 100) {
           setPaymentStep("failed");
-          setErrorMessage("Délai d'attente dépassé. Veuillez réétayer.");
+          setErrorMessage("Délai d'attente dépassé. Veuillez réessayer.");
           return prev;
         }
         pollTimerRef.current = setTimeout(checkStatusLoop, 3000);

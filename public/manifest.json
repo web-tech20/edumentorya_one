@@ -1,16 +1,43 @@
 {
-  "name": "EDUMENTORYA ONE",
+  "name": "EDUMENTORYA ONE — Mentor IA & Annales",
   "short_name": "Edumentorya",
-  "description": "Votre Mentor IA Académique au Bénin.",
+  "description": "Plateforme d'élite pour réussir vos études universitaires au Bénin avec un Mentor IA multimodal, des annales d'examens et des corrections OCR.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
+  "background_color": "#F4F7F6",
   "theme_color": "#015F67",
+  "orientation": "any",
+  "categories": ["education", "productivity", "utilities"],
   "icons": [
     {
       "src": "/assets/logo.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mentor IA",
+      "short_name": "Mentor",
+      "description": "Poser une question au Mentor IA",
+      "url": "/mentor",
+      "icons": [{ "src": "/assets/logo.svg", "sizes": "96x96" }]
+    },
+    {
+      "name": "Annales & Archives",
+      "short_name": "Annales",
+      "description": "Consulter les sujets d'examens",
+      "url": "/archives",
+      "icons": [{ "src": "/assets/logo.svg", "sizes": "96x96" }]
+    },
+    {
+      "name": "Corrections OCR",
+      "short_name": "Corrections",
+      "description": "Évaluer et corriger vos devoirs",
+      "url": "/corrections",
+      "icons": [{ "src": "/assets/logo.svg", "sizes": "96x96" }]
     }
   ]
 }
