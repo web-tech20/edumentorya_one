@@ -188,15 +188,16 @@ export default function LandingPage() {
             className="pointer-events-none absolute inset-0 -z-10 bg-mesh-radial opacity-90"
           />
           <AmbientOrbs className="-z-10" />
-          <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 md:px-10 lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="mx-auto grid w-full min-w-0 max-w-7xl grid-cols-1 items-center gap-12 px-5 md:px-10 lg:grid-cols-[1.08fr_0.92fr]">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, ease: EASE_FLUID }}
+              className="min-w-0"
             >
-              <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/[0.06] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-primary">
-                <GraduationCap className="h-3.5 w-3.5 text-secondary" />
-                Conçu pour les étudiants du Bénin
+              <div className="inline-flex max-w-full items-start gap-2 rounded-full border border-primary/20 bg-primary/[0.06] px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-primary sm:text-[11px]">
+                <GraduationCap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-secondary" />
+                <span className="min-w-0 whitespace-normal">Conçu pour les étudiants du Bénin</span>
               </div>
 
               <h1 className="mt-6 font-poppins text-4xl font-bold leading-[1.06] tracking-tight text-petrol sm:text-5xl lg:text-6xl">
@@ -211,10 +212,10 @@ export default function LandingPage() {
                 et vous entraîner sur les vraies annales de l’UAC, l’EPAC, l’ENEAM et du BAC.
               </p>
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="mt-8 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
                   href="/auth/signup"
-                  className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-primary px-6 py-3 text-xs font-bold uppercase tracking-widest text-white shadow-level-2 transition-all duration-300 ease-apple hover:scale-[1.02] hover:bg-primary-dark active:scale-[0.98]"
+                  className="group inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-4 py-3 text-xs font-bold uppercase tracking-widest text-white shadow-level-2 transition-all duration-300 ease-apple hover:scale-[1.02] hover:bg-primary-dark active:scale-[0.98] sm:w-auto sm:px-6"
                 >
                   Créer mon compte gratuit
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-[1px]">
@@ -224,7 +225,7 @@ export default function LandingPage() {
 
                 <Link
                   href="/auth/login"
-                  className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-subtle bg-surface-base px-6 py-3 text-xs font-bold uppercase tracking-widest text-petrol transition-colors hover:border-primary/40 hover:text-primary"
+                  className="inline-flex min-h-12 w-full items-center justify-center rounded-full border border-border-subtle bg-surface-base px-4 py-3 text-xs font-bold uppercase tracking-widest text-petrol transition-colors hover:border-primary/40 hover:text-primary sm:w-auto sm:px-6"
                 >
                   J’ai déjà un compte
                 </Link>
@@ -244,11 +245,16 @@ export default function LandingPage() {
               initial={{ opacity: 0, y: 24, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.8, delay: 0.12, ease: EASE_FLUID }}
+              className="min-w-0"
             >
-              <FloatingElement distance={8} duration={5.2}>
-              <DoubleBezelContainer interactive className="p-5 md:p-6">
+              <FloatingElement className="w-full min-w-0" distance={8} duration={5.2}>
+              <DoubleBezelContainer
+                interactive
+                outerClassName="w-full min-w-0"
+                className="min-w-0 p-4 sm:p-5 md:p-6"
+              >
                 <div className="flex flex-wrap items-center justify-center gap-2 border-b border-border-subtle pb-4 sm:justify-between">
-                  <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-surface-canvas p-1 scrollbar-hide">
+                  <div className="flex w-full min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-full bg-surface-canvas p-1 scrollbar-hide sm:w-auto">
                     {previewTabs.map((tab) => {
                       const active = activeTab === tab.id;
                       return (

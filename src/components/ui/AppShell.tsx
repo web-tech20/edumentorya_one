@@ -39,8 +39,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div
             className={
               isMentorRoute
-                ? "flex h-[100dvh] flex-1 flex-col overflow-hidden transition-[padding] duration-500 ease-apple md:pl-[var(--sidebar-width,276px)]"
-                : "flex min-h-[100dvh] flex-1 flex-col transition-[padding] duration-500 ease-apple md:pl-[var(--sidebar-width,276px)]"
+                ? "flex h-[100dvh] min-w-0 flex-1 flex-col overflow-hidden transition-[padding] duration-500 ease-apple md:pl-[var(--sidebar-width,276px)]"
+                : "flex min-h-[100dvh] min-w-0 flex-1 flex-col transition-[padding] duration-500 ease-apple md:pl-[var(--sidebar-width,276px)]"
             }
           >
             <TopNav />
@@ -48,8 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               id="main-content"
               className={
                 isMentorRoute
-                  ? "flex min-h-0 flex-1 flex-col overflow-hidden px-0 pb-0 pt-[56px] md:px-4 md:pb-3 md:pt-[64px]"
-                  : "flex-1 px-4 pb-12 pt-20 md:px-8 md:pb-14 md:pt-24"
+                  ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-0 pb-0 pt-[56px] md:px-4 md:pb-3 md:pt-[64px]"
+                  : "min-w-0 flex-1 px-4 pb-12 pt-20 md:px-8 md:pb-14 md:pt-24"
               }
             >
               {children}

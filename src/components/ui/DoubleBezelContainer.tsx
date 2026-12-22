@@ -33,7 +33,7 @@ export const DoubleBezelContainer: React.FC<DoubleBezelContainerProps> = ({
       onPointerMove={handlePointerMove}
       onClick={onClick}
       className={cn(
-        "group/bezel relative p-1.5 rounded-[2rem] bg-petrol/[0.045] ring-1 ring-petrol/[0.07] dark:bg-white/[0.03] dark:ring-white/10 transition-all duration-500 ease-apple",
+        "group/bezel relative min-w-0 max-w-full p-1.5 rounded-[2rem] bg-petrol/[0.045] ring-1 ring-petrol/[0.07] dark:bg-white/[0.03] dark:ring-white/10 transition-all duration-500 ease-apple",
         interactive &&
           "hover:-translate-y-0.5 hover:bg-primary/[0.06] hover:ring-primary/20 hover:shadow-level-2",
         outerClassName

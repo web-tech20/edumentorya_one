@@ -133,7 +133,7 @@ export default function LoginPage() {
         className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-70"
       />
 
-      <div className="relative z-10 grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
+      <div className="relative z-10 grid w-full min-w-0 max-w-5xl grid-cols-1 items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Left Editorial Context Panel */}
         <motion.aside
           initial={{ opacity: 0, x: -24 }}
@@ -191,6 +191,7 @@ export default function LoginPage() {
           initial={{ opacity: 0, y: 20, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.65, delay: 0.06, ease: EASE_FLUID }}
+          className="min-w-0"
         >
           <DoubleBezelContainer className="p-6 sm:p-9">
             <div className="mb-6 flex items-center justify-between">
