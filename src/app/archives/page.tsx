@@ -14,6 +14,7 @@ export interface ArchiveSubject {
   duration: string;
   summary: string;
   sampleQuestion: string;
+  file_url?: string;
 }
 
 export default async function ArchivesPage() {
@@ -38,6 +39,7 @@ export default async function ArchivesPage() {
           duration: item.duration,
           summary: item.summary,
           sampleQuestion: item.sample_question,
+          file_url: item.file_url,
         }));
       }
     } catch {

@@ -90,6 +90,16 @@ export function ArchivesCatalog({ initialArchives }: ArchivesCatalogProps) {
   }, [initialArchives, query, selectedUni, selectedAccess, onlyFavorites, favorites]);
 
   function handleAction(subject: ArchiveSubject) {
+    if (subject.file_url) {
+      window.open(subject.file_url, "_blank");
+      toast({
+        title: `Ouverture de l'épreuve ${subject.code}`,
+        description: "Le document PDF officiel s'ouvre dans un nouvel onglet.",
+        tone: "success",
+      });
+      return;
+    }
+
     if (subject.price === "Gratuit") {
       const content = [
         `EDUMENTORYA ONE — ANNALE OFFICIELLE`,

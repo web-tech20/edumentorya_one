@@ -28,6 +28,11 @@ import { EASE_FLUID, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 import { submitMentorQuery } from "@/app/actions/ai";
 import { ChatMessageContent } from "@/components/mentor/ChatMessageContent";
 import { IslandButton } from "@/components/ui/IslandButton";
+import * as pdfjsLib from "pdfjs-dist";
+
+if (typeof window !== "undefined") {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+}
 
 interface MentorStep {
   t: string;
@@ -411,13 +416,13 @@ function MentorWorkspace() {
           </div>
 
           {/* Custom Subject Input */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <input
               type="text"
               value={customSubjectInput}
               onChange={(e) => setCustomSubjectInput(e.target.value)}
-              placeholder="Ou saisissez votre propre matière (ex: Droit des contrats, Biologie cellulaire, Algorithmique...)"
-              className="h-10 flex-1 rounded-xl border border-border-subtle bg-surface-base px-3.5 text-xs font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
+              placeholder="Ou saisissez votre propre matière (ex: Droit des contrats, Biologie cellulaire...)"
+              className="h-11 flex-1 rounded-xl border border-border-subtle bg-surface-base px-3.5 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
             />
             <button
               type="button"
@@ -427,7 +432,7 @@ function MentorWorkspace() {
                 setSelectedSubject(subj);
                 toast({ title: `Matière personnalisée définie : ${subj}`, tone: "success" });
               }}
-              className="h-10 rounded-xl bg-primary px-4 text-xs font-bold text-white transition hover:bg-primary-dark shadow-level-1"
+              className="h-11 rounded-xl bg-primary px-5 text-xs md:text-sm font-bold text-white transition hover:bg-primary-dark shadow-level-1 shrink-0"
             >
               Appliquer
             </button>
