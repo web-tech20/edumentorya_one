@@ -202,6 +202,36 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  /* Ink Theme Inspired Utilities (Dxne-Dev / ink-theme) */
+  .ink-bleed-glow {
+    background: radial-gradient(
+      circle at 50% 50%,
+      rgba(var(--color-primary), 0.15) 0%,
+      rgba(var(--color-secondary), 0.08) 50%,
+      transparent 100%
+    );
+  }
+
+  .ink-card-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ink-card-shimmer::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    background: linear-gradient(135deg, rgba(var(--color-primary), 0.3), transparent, rgba(var(--color-secondary), 0.3));
+    border-radius: inherit;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+
+  .ink-card-shimmer:hover::before {
+    opacity: 1;
+  }
 }
 
 /* Smooth theme transition */
