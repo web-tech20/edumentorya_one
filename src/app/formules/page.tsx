@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
-import { SPRING_SNAPPY, StaggerGroup, StaggerItem } from "@/components/ui/MotionPrimitives";
+import { ScrollProgressBar, SPRING_SNAPPY, StaggerGroup, StaggerItem } from "@/components/ui/MotionPrimitives";
 import { initiateTalyPayPayment, checkTalyPayStatus } from "@/app/actions/billing";
 
 type BillingCycle = "monthly" | "quarterly";
@@ -323,6 +323,7 @@ export default function FormulesPage() {
 
   return (
     <PageTransition>
+      <ScrollProgressBar />
       <div className="mx-auto max-w-7xl space-y-10 pb-16 text-center md:space-y-14 md:pb-20">
         {/* Header */}
         <header className="mx-auto max-w-2xl space-y-4 px-1 md:space-y-5">

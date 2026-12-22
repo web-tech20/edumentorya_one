@@ -1,7 +1,12 @@
 'use server';
 
 import { z } from 'zod';
-import { createClient } from '@/lib/supabase/server';
+import { cookies } from 'next/headers';
+import {
+  createClient,
+  PERSISTENT_MAX_AGE_SECONDS,
+  REMEMBER_ME_COOKIE,
+} from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 
 export type AuthActionResult =
@@ -18,10 +23,12 @@ const authSchema = z.object({
 });
 
 function readCredentials(formData: FormData):
-  | { ok: true; email: string; password: string }
+  | { ok: true; email: string; password: string; rememberMe: boolean }
   | { ok: false; error: string } {
   const email = formData.get('email');
   const password = formData.get('password');
+  const rememberRaw = formData.get('remember_me');
+  const rememberMe = rememberRaw !== 'false' && rememberRaw !== '0';
 
   const result = authSchema.safeParse({ email, password });
 
@@ -29,7 +36,12 @@ function readCredentials(formData: FormData):
     return { ok: false, error: result.error.issues[0].message };
   }
 
-  return { ok: true, email: result.data.email.trim().toLowerCase(), password: result.data.password };
+  return {
+    ok: true,
+    email: result.data.email.trim().toLowerCase(),
+    password: result.data.password,
+    rememberMe,
+  };
 }
 
 function getSiteUrl() {
@@ -40,6 +52,17 @@ function getSiteUrl() {
   }
 
   return siteUrl;
+}
+
+async function setRememberMePreference(rememberMe: boolean) {
+  const cookieStore = await cookies();
+  cookieStore.set(REMEMBER_ME_COOKIE, rememberMe ? '1' : '0', {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    ...(rememberMe ? { maxAge: PERSISTENT_MAX_AGE_SECONDS } : {}),
+  });
 }
 
 export async function signIn(formData: FormData): Promise<AuthActionResult> {
@@ -54,8 +77,12 @@ export async function signIn(formData: FormData): Promise<AuthActionResult> {
   }
 
   try {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithPassword(credentials);
+    await setRememberMePreference(credentials.rememberMe);
+    const supabase = await createClient({ persist: credentials.rememberMe });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: credentials.email,
+      password: credentials.password,
+    });
 
     if (error) {
       return { ok: false, error: 'Email ou mot de passe incorrect.' };
@@ -79,37 +106,48 @@ export async function signUp(formData: FormData): Promise<AuthActionResult> {
   }
 
   try {
-    const supabase = await createClient();
+    await setRememberMePreference(credentials.rememberMe);
+    const supabase = await createClient({ persist: credentials.rememberMe });
     const { data, error } = await supabase.auth.signUp({
-      ...credentials,
+      email: credentials.email,
+      password: credentials.password,
       options: {
         data: { display_name: credentials.email.split('@')[0] },
-        emailRedirectTo: new URL('/auth/callback', getSiteUrl()).toString(),
+        emailRedirectTo: new URL(
+          `/auth/callback?remember=${credentials.rememberMe ? '1' : '0'}`,
+          getSiteUrl()
+        ).toString(),
       },
     });
 
     if (error) {
-      console.error("SIGNUP SUPABASE ERROR:", error.message, error.status);
+      console.error('SIGNUP SUPABASE ERROR:', error.message, error.status);
       return { ok: false, error: 'Création du compte impossible. Vérifiez les informations saisies.' };
     }
 
     return { ok: true, needsEmailConfirmation: !data.session };
   } catch (error) {
-    console.error("SIGNUP ERROR:", error);
+    console.error('SIGNUP ERROR:', error);
     return { ok: false, error: 'Création du compte impossible. Vérifiez la configuration Supabase.' };
   }
 }
 
-export async function signInWithGoogle(): Promise<OAuthActionResult> {
+export async function signInWithGoogle(rememberMe: boolean = true): Promise<OAuthActionResult> {
   if (!isSupabaseConfigured()) {
     return { ok: false, error: 'Supabase n’est pas configuré. Renseignez les variables dans .env.local.' };
   }
 
   try {
-    const supabase = await createClient();
+    await setRememberMePreference(rememberMe);
+    const supabase = await createClient({ persist: rememberMe });
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: new URL('/auth/callback', getSiteUrl()).toString() },
+      options: {
+        redirectTo: new URL(
+          `/auth/callback?remember=${rememberMe ? '1' : '0'}`,
+          getSiteUrl()
+        ).toString(),
+      },
     });
 
     if (error || !data.url) {
@@ -127,6 +165,8 @@ export async function signOut() {
     try {
       const supabase = await createClient();
       await supabase.auth.signOut();
+      const cookieStore = await cookies();
+      cookieStore.delete(REMEMBER_ME_COOKIE);
     } catch {
       // The UI still returns to login and the next request validates the session.
     }

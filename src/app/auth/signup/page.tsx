@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  Chrome,
+  Check,
   GraduationCap,
   Eye,
   EyeOff,
@@ -18,7 +18,12 @@ import { useRouter } from "next/navigation";
 import { signUp, signInWithGoogle } from "@/app/actions/auth";
 import { Logo } from "@/components/ui/Logo";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
-import { EASE_FLUID } from "@/components/ui/MotionPrimitives";
+import {
+  AmbientOrbs,
+  EASE_FLUID,
+  SPRING_SNAPPY,
+} from "@/components/ui/MotionPrimitives";
+import { saveRecentAccount } from "@/lib/recentAccounts";
 import { cn } from "@/lib/utils";
 
 function getPasswordStrength(password: string) {
@@ -44,6 +49,7 @@ export default function SignupPage() {
   const [notice, setNotice] = useState("");
   const [isSuccessNotice, setIsSuccessNotice] = useState(false);
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -56,11 +62,20 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
-      const result = await signUp(new FormData(event.currentTarget));
+      const formData = new FormData(event.currentTarget);
+      formData.set("remember_me", rememberMe ? "1" : "0");
+      const submittedEmail = String(formData.get("email") || "").trim().toLowerCase();
+
+      const result = await signUp(formData);
       if (!result.ok) {
         setNotice(result.error);
         return;
       }
+
+      if (rememberMe && submittedEmail) {
+        saveRecentAccount({ email: submittedEmail, provider: "email" });
+      }
+
       if (result.needsEmailConfirmation) {
         setIsSuccessNotice(true);
         setNotice(
@@ -83,7 +98,7 @@ export default function SignupPage() {
     setIsSubmitting(true);
 
     try {
-      const result = await signInWithGoogle();
+      const result = await signInWithGoogle(rememberMe);
       if (!result.ok) {
         setNotice(result.error);
         return;
@@ -97,21 +112,29 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="relative flex min-h-[100dvh] items-center justify-center bg-surface-canvas px-4 py-10 md:px-8">
+    <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-surface-canvas px-4 py-8 md:px-8 md:py-10">
+      <AmbientOrbs />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-75"
+        className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-70"
       />
 
       <div className="relative z-10 grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Left Editorial Context Panel */}
         <motion.aside
-          initial={{ opacity: 0, x: -20 }}
+          initial={{ opacity: 0, x: -24 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.65, ease: EASE_FLUID }}
-          className="hidden flex-col justify-between rounded-[2rem] bg-signature-gradient p-10 text-white shadow-level-3 lg:flex lg:min-h-[580px]"
+          transition={{ duration: 0.7, ease: EASE_FLUID }}
+          className="relative hidden flex-col justify-between overflow-hidden rounded-[2rem] bg-signature-gradient p-10 text-white shadow-level-3 lg:flex lg:min-h-[580px]"
         >
-          <div>
+          <motion.div
+            aria-hidden="true"
+            animate={{ scale: [1, 1.14, 1], opacity: [0.16, 0.28, 0.16] }}
+            transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
+            className="pointer-events-none absolute -bottom-16 -right-16 h-72 w-72 rounded-full bg-white blur-3xl"
+          />
+
+          <div className="relative z-10">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em]">
               <GraduationCap className="h-3.5 w-3.5" /> Inscription gratuite
             </div>
@@ -124,12 +147,12 @@ export default function SignupPage() {
             </p>
           </div>
 
-          <ul className="space-y-3.5 text-xs font-semibold text-white/90">
+          <ul className="relative z-10 space-y-3.5 text-xs font-semibold text-white/90">
             {[
               "Explications pas à pas en Maths, Physique, Info et Philo",
               "Correction formative de vos copies manuscrites ou PDF",
               "Catalogue d’épreuves UAC, EPAC, ENEAM et BAC",
-              "Formule Premium optionnelle à 1 000 FCFA / mois",
+              "Session persistante : restez connecté sur vos appareils",
             ].map((item) => (
               <li key={item} className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#B8E5D8]" />
@@ -141,12 +164,12 @@ export default function SignupPage() {
 
         {/* Right Form Card */}
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, delay: 0.08, ease: EASE_FLUID }}
+          initial={{ opacity: 0, y: 20, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.06, ease: EASE_FLUID }}
         >
           <DoubleBezelContainer className="p-6 sm:p-9">
-            <div className="mb-7 flex items-center justify-between">
+            <div className="mb-6 flex items-center justify-between">
               <Logo size="sm" />
               <Link
                 href="/landing"
@@ -166,8 +189,11 @@ export default function SignupPage() {
               </p>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
+              transition={SPRING_SNAPPY}
               disabled={isSubmitting}
               onClick={handleGoogleSignIn}
               className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border-subtle bg-surface-canvas/50 px-4 text-sm font-semibold text-petrol transition hover:border-primary/35 hover:bg-surface-canvas disabled:cursor-wait disabled:opacity-60"
@@ -179,9 +205,9 @@ export default function SignupPage() {
                 <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.68 1.19 6.58l4.09 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
               </svg>
               Continuer avec Google
-            </button>
+            </motion.button>
 
-            <div className="my-6 flex items-center gap-3 text-xs text-petrol/45">
+            <div className="my-5 flex items-center gap-3 text-xs text-petrol/45">
               <span className="h-px flex-1 bg-border-subtle" />
               ou par email
               <span className="h-px flex-1 bg-border-subtle" />
@@ -251,12 +277,43 @@ export default function SignupPage() {
               </div>
 
               <button
+                type="button"
+                role="checkbox"
+                aria-checked={rememberMe}
+                onClick={() => setRememberMe((prev) => !prev)}
+                className="flex w-full items-center gap-2.5 rounded-xl px-1 py-1 text-left transition hover:bg-surface-canvas/60"
+              >
+                <span
+                  className={cn(
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                    rememberMe
+                      ? "border-primary bg-primary text-white"
+                      : "border-border-subtle bg-surface-base text-transparent"
+                  )}
+                >
+                  <motion.span
+                    initial={false}
+                    animate={{ scale: rememberMe ? 1 : 0.4, opacity: rememberMe ? 1 : 0 }}
+                    transition={SPRING_SNAPPY}
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                  </motion.span>
+                </span>
+                <span className="text-xs font-semibold text-petrol/80">
+                  Rester connecté sur cet appareil
+                </span>
+              </button>
+
+              <motion.button
                 type="submit"
+                whileHover={{ scale: 1.012 }}
+                whileTap={{ scale: 0.98 }}
+                transition={SPRING_SNAPPY}
                 disabled={isSubmitting}
-                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-5 text-xs font-bold uppercase tracking-widest text-white shadow-level-1 transition hover:bg-primary-dark active:scale-[0.985] disabled:cursor-wait disabled:opacity-60"
+                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-5 text-xs font-bold uppercase tracking-widest text-white shadow-level-1 transition hover:bg-primary-dark hover:shadow-level-2 disabled:cursor-wait disabled:opacity-60"
               >
                 {isSubmitting ? "Création…" : "Créer mon compte"} <ArrowRight className="h-4 w-4" />
-              </button>
+              </motion.button>
             </form>
 
             <AnimatePresence>

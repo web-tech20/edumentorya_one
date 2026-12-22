@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { motion, useInView } from "framer-motion";
+import { usePathname } from "next/navigation";
+import {
+  AnimatePresence,
+  motion,
+  useInView,
+  useScroll,
+  useSpring,
+} from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export const EASE_FLUID = [0.22, 1, 0.36, 1] as const;
@@ -19,6 +26,125 @@ export const SPRING_GENTLE = {
   stiffness: 260,
   damping: 26,
 };
+
+export const SPRING_SOFT = {
+  type: "spring" as const,
+  stiffness: 180,
+  damping: 24,
+  mass: 0.9,
+};
+
+export const SPRING_BOUNCY = {
+  type: "spring" as const,
+  stiffness: 380,
+  damping: 18,
+};
+
+export function ScrollProgressBar({ className }: { className?: string }) {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 240,
+    damping: 32,
+    restDelta: 0.001,
+  });
+
+  return (
+    <motion.div
+      aria-hidden="true"
+      style={{ scaleX, transformOrigin: "left" }}
+      className={cn(
+        "pointer-events-none fixed left-0 right-0 top-0 z-[130] h-[2.5px] bg-signature-gradient",
+        className
+      )}
+    />
+  );
+}
+
+export function RouteProgress() {
+  const pathname = usePathname();
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    setVisible(true);
+    const timer = window.setTimeout(() => setVisible(false), 480);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          key={pathname}
+          aria-hidden="true"
+          initial={{ scaleX: 0, opacity: 1 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.45, ease: EASE_FLUID }}
+          style={{ transformOrigin: "left" }}
+          className="pointer-events-none fixed left-0 right-0 top-0 z-[140] h-[2px] bg-signature-gradient shadow-[0_0_12px_rgba(28,110,117,0.45)]"
+        />
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function AmbientOrbs({ className }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
+    >
+      <motion.div
+        animate={{
+          x: [0, 32, -16, 0],
+          y: [0, -24, 18, 0],
+          scale: [1, 1.08, 0.96, 1],
+        }}
+        transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-primary/[0.09] blur-3xl"
+      />
+      <motion.div
+        animate={{
+          x: [0, -28, 22, 0],
+          y: [0, 26, -14, 0],
+          scale: [1, 0.95, 1.09, 1],
+        }}
+        transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-secondary/[0.08] blur-3xl"
+      />
+      <motion.div
+        animate={{
+          x: [0, 20, -24, 0],
+          y: [0, -18, 20, 0],
+        }}
+        transition={{ duration: 25, repeat: Infinity, ease: "easeInOut" }}
+        className="absolute bottom-0 left-1/3 h-64 w-64 rounded-full bg-tertiary/[0.07] blur-3xl"
+      />
+    </div>
+  );
+}
+
+export function FloatingElement({
+  children,
+  className,
+  distance = 6,
+  duration = 4.6,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  distance?: number;
+  duration?: number;
+}) {
+  return (
+    <motion.div
+      animate={{ y: [-distance / 2, distance / 2, -distance / 2] }}
+      transition={{ duration, repeat: Infinity, ease: "easeInOut" }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export function StaggerGroup({
   children,
@@ -62,12 +188,13 @@ export function StaggerItem({
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 18 },
+        hidden: { opacity: 0, y: 16, scale: 0.985 },
         visible: {
           opacity: 1,
           y: 0,
+          scale: 1,
           transition: {
-            duration: 0.55,
+            duration: 0.5,
             ease: EASE_FLUID,
           },
         },
@@ -90,10 +217,32 @@ export function RevealBlock({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 20, scale: 0.99 }}
+      whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, margin: "-36px" }}
       transition={{ duration: 0.65, delay, ease: EASE_FLUID }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export function SectionCurtain({
+  children,
+  className,
+  delay = 0,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 28 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.72, delay, ease: EASE_FLUID }}
       className={className}
     >
       {children}
@@ -156,7 +305,6 @@ export function AnimatedNumber({
     const step = (now: number) => {
       const elapsed = now - start;
       const progress = Math.min(1, elapsed / duration);
-      // Ease out expo
       const eased = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
       setDisplay(value * eased);
       if (progress < 1) {

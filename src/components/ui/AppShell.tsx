@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { Sidebar } from "@/components/ui/Sidebar";
 import { TopNav } from "@/components/ui/TopNav";
+import { RouteProgress } from "@/components/ui/MotionPrimitives";
 
 const APP_ROUTES = ["/dashboard", "/mentor", "/corrections", "/archives", "/formules", "/profil"];
 
@@ -17,6 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <MotionConfig reducedMotion="user">
+      <RouteProgress />
       {!isAppRoute ? (
         <div className="min-h-[100dvh]">{children}</div>
       ) : (

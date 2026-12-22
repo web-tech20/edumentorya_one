@@ -1,32 +1,56 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  Chrome,
   GraduationCap,
   Eye,
   EyeOff,
   LockKeyhole,
   Mail,
   CheckCircle2,
+  Check,
+  Clock3,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signIn, signInWithGoogle } from "@/app/actions/auth";
 import { Logo } from "@/components/ui/Logo";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
-import { EASE_FLUID } from "@/components/ui/MotionPrimitives";
+import {
+  AmbientOrbs,
+  EASE_FLUID,
+  SPRING_SNAPPY,
+} from "@/components/ui/MotionPrimitives";
+import {
+  getRecentAccounts,
+  removeRecentAccount,
+  saveRecentAccount,
+  type RecentAccount,
+} from "@/lib/recentAccounts";
+import { cn } from "@/lib/utils";
 
 export default function LoginPage() {
   const router = useRouter();
+  const passwordInputRef = useRef<HTMLInputElement>(null);
+
+  const [email, setEmail] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
+  const [recentAccounts, setRecentAccounts] = useState<RecentAccount[]>([]);
   const [notice, setNotice] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
+    const accounts = getRecentAccounts();
+    setRecentAccounts(accounts);
+    if (accounts.length > 0 && accounts[0].provider !== "google") {
+      setEmail(accounts[0].email);
+    }
+
     const errorCode = new URLSearchParams(window.location.search).get("error");
     if (errorCode === "configuration") {
       setNotice("Le service Supabase doit être configuré avant de vous connecter.");
@@ -41,11 +65,20 @@ export default function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      const result = await signIn(new FormData(event.currentTarget));
+      const formData = new FormData(event.currentTarget);
+      formData.set("remember_me", rememberMe ? "1" : "0");
+      const submittedEmail = String(formData.get("email") || "").trim().toLowerCase();
+
+      const result = await signIn(formData);
       if (!result.ok) {
         setNotice(result.error);
         return;
       }
+
+      if (rememberMe && submittedEmail) {
+        saveRecentAccount({ email: submittedEmail, provider: "email" });
+      }
+
       router.replace("/dashboard");
       router.refresh();
     } catch {
@@ -55,12 +88,15 @@ export default function LoginPage() {
     }
   }
 
-  async function handleGoogleSignIn() {
+  async function handleGoogleSignIn(hintEmail?: string) {
     setNotice("");
     setIsSubmitting(true);
 
     try {
-      const result = await signInWithGoogle();
+      if (rememberMe && hintEmail) {
+        saveRecentAccount({ email: hintEmail, provider: "google" });
+      }
+      const result = await signInWithGoogle(rememberMe);
       if (!result.ok) {
         setNotice(result.error);
         return;
@@ -73,22 +109,46 @@ export default function LoginPage() {
     }
   }
 
+  function handleSelectRecent(account: RecentAccount) {
+    if (account.provider === "google") {
+      handleGoogleSignIn(account.email);
+      return;
+    }
+    setEmail(account.email);
+    setNotice("");
+    requestAnimationFrame(() => passwordInputRef.current?.focus());
+  }
+
+  function handleForgetAccount(e: React.MouseEvent, targetEmail: string) {
+    e.stopPropagation();
+    removeRecentAccount(targetEmail);
+    setRecentAccounts(getRecentAccounts());
+  }
+
   return (
-    <main className="relative flex min-h-[100dvh] items-center justify-center bg-surface-canvas px-4 py-10 md:px-8">
+    <main className="relative flex min-h-[100dvh] items-center justify-center overflow-hidden bg-surface-canvas px-4 py-8 md:px-8 md:py-10">
+      <AmbientOrbs />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-75"
+        className="pointer-events-none fixed inset-0 bg-mesh-radial opacity-70"
       />
 
       <div className="relative z-10 grid w-full max-w-5xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
         {/* Left Editorial Context Panel */}
         <motion.aside
-          initial={{ opacity: 0, x: -20 }}
+          initial={{ opacity: 0, x: -24 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.65, ease: EASE_FLUID }}
-          className="hidden flex-col justify-between rounded-[2rem] bg-gradient-to-br from-[#195E65] via-[#216970] to-[#3B5B6B] p-10 text-white shadow-level-3 lg:flex lg:min-h-[560px]"
+          transition={{ duration: 0.7, ease: EASE_FLUID }}
+          className="relative hidden flex-col justify-between overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#195E65] via-[#216970] to-[#3B5B6B] p-10 text-white shadow-level-3 lg:flex lg:min-h-[580px]"
         >
-          <div>
+          <motion.div
+            aria-hidden="true"
+            animate={{ scale: [1, 1.12, 1], opacity: [0.18, 0.28, 0.18] }}
+            transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+            className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-[#B8E5D8] blur-3xl"
+          />
+
+          <div className="relative z-10">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#B8E5D8]">
               <GraduationCap className="h-3.5 w-3.5" /> Sanctuaire académique
             </div>
@@ -96,13 +156,17 @@ export default function LoginPage() {
               Reprenez vos révisions là où vous les avez laissées.
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-white/75">
-              Vos séances de mentorat, vos copies corrigées et vos annales favorites sont
-              synchronisées sur votre espace étudiant.
+              Restez connecté sur votre appareil et retrouvez instantanément vos séances de
+              mentorat, vos copies corrigées et vos annales favorites.
             </p>
           </div>
 
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 backdrop-blur-md">
+          <div className="relative z-10 space-y-4">
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={SPRING_SNAPPY}
+              className="rounded-2xl border border-white/15 bg-white/[0.08] p-5 backdrop-blur-md"
+            >
               <p className="text-xs italic leading-relaxed text-white/90">
                 « Les explications pas à pas en algèbre et les corrigés de la FAST m’ont permis
                 de gagner 4 points sur mes partiels du S3. »
@@ -110,10 +174,10 @@ export default function LoginPage() {
               <p className="mt-3 text-[11px] font-bold text-[#B8E5D8]">
                 Merveille K. · Licence 2 Maths-Info, UAC
               </p>
-            </div>
+            </motion.div>
             <div className="flex flex-wrap gap-4 text-[11px] font-semibold text-white/75">
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#B8E5D8]" /> Données protégées RLS
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#B8E5D8]" /> Session persistante sécurisée
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#B8E5D8]" /> Accès web & mobile
@@ -124,12 +188,12 @@ export default function LoginPage() {
 
         {/* Right Form Card */}
         <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, delay: 0.08, ease: EASE_FLUID }}
+          initial={{ opacity: 0, y: 20, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.65, delay: 0.06, ease: EASE_FLUID }}
         >
           <DoubleBezelContainer className="p-6 sm:p-9">
-            <div className="mb-7 flex items-center justify-between">
+            <div className="mb-6 flex items-center justify-between">
               <Logo size="sm" />
               <Link
                 href="/landing"
@@ -139,7 +203,7 @@ export default function LoginPage() {
               </Link>
             </div>
 
-            <div className="mb-6">
+            <div className="mb-5">
               <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-secondary">
                 Content de vous revoir
               </p>
@@ -149,10 +213,80 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <button
+            {/* Recent Accounts Quick Switcher */}
+            <AnimatePresence initial={false}>
+              {recentAccounts.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mb-5 overflow-hidden"
+                >
+                  <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-petrol/45">
+                    <Clock3 className="h-3 w-3 text-primary" /> Connexions récentes
+                  </div>
+                  <div className="space-y-1.5">
+                    {recentAccounts.map((acc) => {
+                      const initial = (acc.displayName || acc.email)[0]?.toUpperCase() || "E";
+                      const isSelected = email.toLowerCase() === acc.email.toLowerCase();
+                      return (
+                        <motion.div
+                          key={acc.email}
+                          layout
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                          transition={SPRING_SNAPPY}
+                          onClick={() => handleSelectRecent(acc)}
+                          className={cn(
+                            "group flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 transition",
+                            isSelected
+                              ? "border-primary/45 bg-primary/[0.06]"
+                              : "border-border-subtle bg-surface-canvas/55 hover:border-primary/30 hover:bg-surface-canvas"
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-signature-gradient font-poppins text-xs font-bold text-white shadow-sm">
+                              {initial}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-bold text-petrol">
+                                {acc.displayName || acc.email.split("@")[0]}
+                              </p>
+                              <p className="truncate text-[10.5px] text-petrol/55">
+                                {acc.email}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="rounded-full bg-surface-base px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-petrol/55 ring-1 ring-border-subtle">
+                              {acc.provider === "google" ? "Google" : "Email"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleForgetAccount(e, acc.email)}
+                              aria-label={`Oublier ${acc.email}`}
+                              title="Retirer de la liste"
+                              className="rounded-full p-1 text-petrol/35 transition hover:bg-red-500/10 hover:text-red-500"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.01 }}
+              whileTap={{ scale: 0.985 }}
+              transition={SPRING_SNAPPY}
               disabled={isSubmitting}
-              onClick={handleGoogleSignIn}
+              onClick={() => handleGoogleSignIn()}
               className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border-subtle bg-surface-canvas/50 px-4 text-sm font-semibold text-petrol transition hover:border-primary/35 hover:bg-surface-canvas disabled:cursor-wait disabled:opacity-60"
             >
               <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
@@ -162,9 +296,9 @@ export default function LoginPage() {
                 <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.23 0 3.17 2.68 1.19 6.58l4.09 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
               </svg>
               Continuer avec Google
-            </button>
+            </motion.button>
 
-            <div className="my-6 flex items-center gap-3 text-xs text-petrol/45">
+            <div className="my-5 flex items-center gap-3 text-xs text-petrol/45">
               <span className="h-px flex-1 bg-border-subtle" />
               ou avec votre email
               <span className="h-px flex-1 bg-border-subtle" />
@@ -180,6 +314,8 @@ export default function LoginPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="nom@exemple.com"
                     className="h-12 w-full rounded-xl border border-border-subtle bg-surface-canvas/40 pl-10 pr-3 text-sm font-normal text-petrol outline-none transition placeholder:text-petrol/35 focus:border-primary focus:bg-surface-base focus:ring-2 focus:ring-primary/15"
                   />
@@ -196,6 +332,7 @@ export default function LoginPage() {
                 <span className="relative mt-2 block">
                   <LockKeyhole className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-petrol/40" />
                   <input
+                    ref={passwordInputRef}
                     required
                     name="password"
                     type={showPassword ? "text" : "password"}
@@ -214,13 +351,45 @@ export default function LoginPage() {
                 </span>
               </label>
 
+              {/* Remember me toggle */}
               <button
+                type="button"
+                role="checkbox"
+                aria-checked={rememberMe}
+                onClick={() => setRememberMe((prev) => !prev)}
+                className="flex w-full items-center gap-2.5 rounded-xl px-1 py-1 text-left transition hover:bg-surface-canvas/60"
+              >
+                <span
+                  className={cn(
+                    "flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                    rememberMe
+                      ? "border-primary bg-primary text-white"
+                      : "border-border-subtle bg-surface-base text-transparent"
+                  )}
+                >
+                  <motion.span
+                    initial={false}
+                    animate={{ scale: rememberMe ? 1 : 0.4, opacity: rememberMe ? 1 : 0 }}
+                    transition={SPRING_SNAPPY}
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                  </motion.span>
+                </span>
+                <span className="text-xs font-semibold text-petrol/80">
+                  Rester connecté sur cet appareil
+                </span>
+              </button>
+
+              <motion.button
                 type="submit"
+                whileHover={{ scale: 1.012 }}
+                whileTap={{ scale: 0.98 }}
+                transition={SPRING_SNAPPY}
                 disabled={isSubmitting}
-                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-5 text-xs font-bold uppercase tracking-widest text-white shadow-level-1 transition hover:bg-primary-dark active:scale-[0.985] disabled:cursor-wait disabled:opacity-60"
+                className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-5 text-xs font-bold uppercase tracking-widest text-white shadow-level-1 transition hover:bg-primary-dark hover:shadow-level-2 disabled:cursor-wait disabled:opacity-60"
               >
                 {isSubmitting ? "Connexion…" : "Se connecter"} <ArrowRight className="h-4 w-4" />
-              </button>
+              </motion.button>
             </form>
 
             <AnimatePresence>

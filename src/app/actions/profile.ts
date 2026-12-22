@@ -22,6 +22,8 @@ export interface AcademicProfileData {
   program: string | null;
   study_level: string | null;
   subscription_tier: 'free' | 'premium';
+  email?: string;
+  provider?: string;
 }
 
 export interface AccountProfileData extends AcademicProfileData {
@@ -37,17 +39,25 @@ export async function getAcademicProfile(): Promise<AcademicProfileData | null> 
 
   try {
     const supabase = await createClient();
-    const { data: claims, error: claimsError } = await supabase.auth.getClaims();
-    const userId = claims?.claims?.sub;
-    if (claimsError || typeof userId !== 'string') return null;
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser();
+    if (userError || !user) return null;
 
     const { data } = await supabase
       .from('profiles')
       .select('display_name, university, program, study_level, subscription_tier')
-      .eq('id', userId)
+      .eq('id', user.id)
       .maybeSingle();
 
-    return data ?? null;
+    if (!data) return null;
+
+    return {
+      ...data,
+      email: user.email ?? undefined,
+      provider: typeof user.app_metadata?.provider === 'string' ? user.app_metadata.provider : 'email',
+    };
   } catch {
     return null;
   }

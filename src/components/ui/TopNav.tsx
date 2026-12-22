@@ -17,6 +17,7 @@ import { CommandPalette } from "./CommandPalette";
 import { AcademicProfileModal } from "./AcademicProfileModal";
 import { getAcademicProfile, type AcademicProfileData } from "@/app/actions/profile";
 import { signOut } from "@/app/actions/auth";
+import { saveRecentAccount } from "@/lib/recentAccounts";
 import { AnimatePresence, motion } from "framer-motion";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -58,7 +59,16 @@ export const TopNav = () => {
   const loadProfile = useCallback(() => {
     let active = true;
     getAcademicProfile().then((data) => {
-      if (active && data) setProfile(data);
+      if (active && data) {
+        setProfile(data);
+        if (data.email) {
+          saveRecentAccount({
+            email: data.email,
+            displayName: data.display_name,
+            provider: data.provider === "google" ? "google" : "email",
+          });
+        }
+      }
     });
     return () => {
       active = false;

@@ -18,10 +18,13 @@ import {
 import { Logo } from "@/components/ui/Logo";
 import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import {
+  AmbientOrbs,
   AnimatedProgressBar,
   AnimatedScoreRing,
   EASE_FLUID,
+  FloatingElement,
   RevealBlock,
+  ScrollProgressBar,
   SPRING_SNAPPY,
   StaggerGroup,
   StaggerItem,
@@ -60,6 +63,7 @@ export default function LandingPage() {
 
   return (
     <div className="min-h-[100dvh] bg-surface-canvas text-petrol">
+      <ScrollProgressBar />
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-full focus:bg-primary focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-white"
@@ -183,6 +187,7 @@ export default function LandingPage() {
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 -z-10 bg-mesh-radial opacity-90"
           />
+          <AmbientOrbs className="-z-10" />
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 md:px-10 lg:grid-cols-[1.08fr_0.92fr]">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -240,6 +245,7 @@ export default function LandingPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ duration: 0.8, delay: 0.12, ease: EASE_FLUID }}
             >
+              <FloatingElement distance={8} duration={5.2}>
               <DoubleBezelContainer interactive className="p-5 md:p-6">
                 <div className="flex flex-wrap items-center justify-center gap-2 border-b border-border-subtle pb-4 sm:justify-between">
                   <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-surface-canvas p-1 scrollbar-hide">
@@ -387,6 +393,7 @@ export default function LandingPage() {
                   </AnimatePresence>
                 </div>
               </DoubleBezelContainer>
+              </FloatingElement>
             </motion.div>
           </div>
         </section>
