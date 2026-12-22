@@ -41,7 +41,12 @@ async function syncArchives() {
   for (const file of files) {
     const filePath = path.join(docsDir, file);
     const fileBuffer = fs.readFileSync(filePath);
-    const storagePath = `exams/${file}`;
+
+    const safeFileName = file
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9.-]/g, '_');
+    const storagePath = `exams/${safeFileName}`;
 
     console.log(`Uploading ${file} to Supabase Storage...`);
     const { error: uploadErr } = await supabase.storage
