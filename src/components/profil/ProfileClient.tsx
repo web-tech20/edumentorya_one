@@ -373,11 +373,17 @@ export function ProfileClient({ account, formattedCreatedAt }: ProfileClientProp
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-5">
-                  <p className="text-[11px] text-petrol/50">
+                <div className="flex flex-col items-center justify-between gap-3 border-t border-border-subtle pt-5 sm:flex-row">
+                  <p className="text-center text-[11px] text-petrol/50 sm:text-left">
                     Synchronisé avec votre compte Supabase.
                   </p>
-                  <IslandButton type="submit" size="lg" icon={Check} isLoading={isSaving}>
+                  <IslandButton
+                    type="submit"
+                    size="lg"
+                    icon={Check}
+                    isLoading={isSaving}
+                    className="w-full sm:w-auto"
+                  >
                     {isSaving ? "Enregistrement…" : "Enregistrer mon profil"}
                   </IslandButton>
                 </div>

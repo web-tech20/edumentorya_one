@@ -112,7 +112,7 @@ export function AcademicProfileModal({
             transition={SPRING_SNAPPY}
             className="relative z-10 w-full max-w-lg rounded-[2rem] bg-surface-base/40 p-1.5 ring-1 ring-white/20 shadow-level-3"
           >
-            <div className="rounded-[calc(2rem-0.375rem)] bg-surface-base p-6 md:p-8">
+            <div className="max-h-[88dvh] overflow-y-auto rounded-[calc(2rem-0.375rem)] bg-surface-base p-5 sm:p-6 md:p-8 scrollbar-hide">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-primary">

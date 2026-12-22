@@ -241,8 +241,8 @@ export default function LandingPage() {
               transition={{ duration: 0.8, delay: 0.12, ease: EASE_FLUID }}
             >
               <DoubleBezelContainer interactive className="p-5 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-4">
-                  <div className="flex items-center gap-1.5 rounded-full bg-surface-canvas p-1">
+                <div className="flex flex-wrap items-center justify-center gap-2 border-b border-border-subtle pb-4 sm:justify-between">
+                  <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-surface-canvas p-1 scrollbar-hide">
                     {previewTabs.map((tab) => {
                       const active = activeTab === tab.id;
                       return (
@@ -251,7 +251,7 @@ export default function LandingPage() {
                           type="button"
                           onClick={() => setActiveTab(tab.id)}
                           className={cn(
-                            "relative flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors",
+                            "relative flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold transition-colors",
                             active ? "text-white" : "text-petrol/60 hover:text-petrol"
                           )}
                         >

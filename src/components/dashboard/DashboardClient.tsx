@@ -144,27 +144,27 @@ export function DashboardClient({
             </div>
           </div>
 
-          <Link href="/formules" className="self-start sm:self-auto">
+          <Link href="/formules" className="w-full sm:w-auto sm:self-auto">
             <DoubleBezelContainer
               interactive
               outerClassName="rounded-2xl p-1"
               className="flex items-center gap-3 rounded-[14px] px-4 py-2.5"
             >
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
                 <Award className="h-4 w-4" />
               </span>
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-petrol">
                   Formule {isPremium ? "Premium" : "Gratuite"}
                 </p>
-                <p className="mt-0.5 text-[11px] text-petrol/55">
+                <p className="mt-0.5 truncate text-[11px] text-petrol/55">
                   {isPremium ? "Votre abonnement est actif" : "Passer à Premium · 1 000 FCFA"}
                 </p>
               </div>
               {isPremium ? (
-                <span aria-label="Abonnement actif" className="ml-2 h-2 w-2 rounded-full bg-primary" />
+                <span aria-label="Abonnement actif" className="ml-2 h-2 w-2 shrink-0 rounded-full bg-primary" />
               ) : (
-                <ArrowRight className="ml-1 h-3.5 w-3.5 text-petrol/40" />
+                <ArrowRight className="ml-1 h-3.5 w-3.5 shrink-0 text-petrol/40" />
               )}
             </DoubleBezelContainer>
           </Link>

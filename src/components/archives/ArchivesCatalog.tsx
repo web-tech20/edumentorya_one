@@ -416,7 +416,7 @@ export function ArchivesCatalog({ initialArchives }: ArchivesCatalogProps) {
               transition={SPRING_SNAPPY}
               className="relative z-10 w-full max-w-lg rounded-[2rem] bg-surface-base/45 p-1.5 ring-1 ring-white/20 shadow-level-3"
             >
-              <div className="rounded-[calc(2rem-0.375rem)] bg-surface-base p-6 md:p-8">
+              <div className="max-h-[88dvh] overflow-y-auto rounded-[calc(2rem-0.375rem)] bg-surface-base p-5 scrollbar-hide sm:p-6 md:p-8">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-secondary">

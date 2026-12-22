@@ -228,7 +228,7 @@ export function CommandPalette({ open, onClose, onOpenProfile }: CommandPaletteP
                 </kbd>
               </div>
 
-              <div className="max-h-[340px] overflow-y-auto p-2 scrollbar-hide">
+              <div className="max-h-[55dvh] overflow-y-auto p-2 scrollbar-hide sm:max-h-[340px]">
                 {filtered.length === 0 ? (
                   <div className="px-4 py-10 text-center">
                     <p className="text-sm font-semibold text-petrol">Aucun résultat pour « {query} »</p>

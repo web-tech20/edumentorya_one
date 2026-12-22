@@ -8,77 +8,7 @@ import { DoubleBezelContainer } from '@/components/ui/DoubleBezelContainer';
 import { IslandButton } from '@/components/ui/IslandButton';
 import { ShieldCheck, Plus, FileText, Trash2, GraduationCap, Calendar, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { revalidatePath } from 'next/cache';
-
-async function verifyAdminUser() {
-  if (!isSupabaseConfigured()) return false;
-  try {
-    const supabase = await createClient();
-    const { data: { user }, error } = await supabase.auth.getUser();
-    if (error || !user) return false;
-
-    const { data: profile } = await (supabase.from('profiles') as any)
-      .select('is_admin')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const adminEmails = (process.env.ADMIN_EMAILS || 'admin@edumentorya.bj').split(',').map(e => e.trim());
-    return profile?.is_admin === true || adminEmails.includes(user.email ?? '');
-  } catch {
-    return false;
-  }
-}
-
-export async function addArchive(formData: FormData) {
-  'use server';
-  if (!await verifyAdminUser()) {
-    throw new Error('Accès non autorisé. Réservé aux administrateurs.');
-  }
-
-  const title = formData.get('title') as string;
-  const university = formData.get('university') as string;
-  const year = formData.get('year') as string;
-  const exam_type = formData.get('exam_type') as string;
-  const code = formData.get('code') as string;
-  const price = formData.get('price') as string;
-  const duration = formData.get('duration') as string;
-  const summary = formData.get('summary') as string;
-  const sample_question = formData.get('sample_question') as string;
-
-  if (!title || !code) return;
-
-  const supabase = await createClient();
-  await (supabase.from('archives') as any).insert({
-    title,
-    university,
-    year,
-    exam_type,
-    code,
-    price: price || 'Gratuit',
-    duration: duration || '2h00',
-    summary,
-    sample_question,
-  });
-
-  revalidatePath('/admin/archives');
-  revalidatePath('/archives');
-}
-
-export async function deleteArchive(formData: FormData) {
-  'use server';
-  if (!await verifyAdminUser()) {
-    throw new Error('Accès non autorisé. Réservé aux administrateurs.');
-  }
-
-  const id = formData.get('id') as string;
-  if (!id) return;
-
-  const supabase = await createClient();
-  await (supabase.from('archives') as any).delete().eq('id', id);
-
-  revalidatePath('/admin/archives');
-  revalidatePath('/archives');
-}
+import { addArchive, deleteArchive, verifyAdminUser } from '@/app/actions/archives';
 
 export default async function AdminArchivesPage() {
   await cookies();

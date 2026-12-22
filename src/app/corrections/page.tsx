@@ -9,7 +9,6 @@ import {
   UploadCloud,
   FileText,
   Camera,
-  AlertCircle,
   CheckCircle2,
   Brain,
   Download,
@@ -22,11 +21,12 @@ import {
   AnimatedProgressBar,
   AnimatedScoreRing,
   EASE_FLUID,
-  SPRING_SNAPPY,
 } from "@/components/ui/MotionPrimitives";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
-import { submitOcrCorrection } from "@/app/actions/ai";
+import { submitOcrCorrection, type AttachedFilePayload } from "@/app/actions/ai";
+import { ChatMessageContent } from "@/components/mentor/ChatMessageContent";
+import { extractPdfText } from "@/lib/extractPdfText";
 
 type CorrectionStep = "upload" | "analyzing" | "result";
 
@@ -46,6 +46,23 @@ const subjectPresets = [
   "Lettres & Philosophie",
 ] as const;
 
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("Lecture du fichier impossible"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function getMention(score: number): string {
+  if (score >= 16) return "Mention Très Bien";
+  if (score >= 14) return "Mention Bien";
+  if (score >= 12) return "Mention Assez Bien";
+  if (score >= 10) return "Passable";
+  return "À consolider";
+}
+
 export default function CorrectionsPage() {
   const router = useRouter();
   const { toast } = useToast();
@@ -60,6 +77,8 @@ export default function CorrectionsPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [stageIndex, setStageIndex] = useState(0);
+  const [resultFeedback, setResultFeedback] = useState("");
+  const [resultScore, setResultScore] = useState<number>(15);
 
   useEffect(() => {
     return () => {
@@ -76,13 +95,27 @@ export default function CorrectionsPage() {
     async function runAnalysis() {
       const t1 = window.setTimeout(() => {
         if (active) setStageIndex(1);
-      }, 800);
+      }, 900);
       const t2 = window.setTimeout(() => {
         if (active) setStageIndex(2);
-      }, 1600);
+      }, 1900);
 
       const fileName = selectedFile?.name || demoFileName || "Copie_Devoir.pdf";
-      const res = await submitOcrCorrection(subject, fileName);
+      let payload: AttachedFilePayload | undefined;
+
+      if (selectedFile) {
+        if (selectedFile.type.startsWith("image/")) {
+          const base64 = await fileToBase64(selectedFile).catch(() => "");
+          if (base64) {
+            payload = { base64, type: "image", name: selectedFile.name };
+          }
+        } else if (selectedFile.type === "application/pdf") {
+          const extractedText = await extractPdfText(selectedFile);
+          payload = { base64: "", type: "pdf", name: selectedFile.name, extractedText };
+        }
+      }
+
+      const res = await submitOcrCorrection(subject, fileName, payload);
 
       if (!active) return;
 
@@ -90,6 +123,8 @@ export default function CorrectionsPage() {
       window.clearTimeout(t2);
 
       if (res.ok) {
+        setResultFeedback(res.response);
+        setResultScore(res.score ?? 15);
         setStep("result");
         toast({
           title: "Correction OCR terminée !",
@@ -148,7 +183,7 @@ export default function CorrectionsPage() {
 
   function startDemoAnalysis() {
     clearFile();
-    setDemoFileName(`Devoir_${subject}_S3.pdf`);
+    setDemoFileName(`Devoir_${subject.replace(/\s+/g, "_")}.pdf`);
     setStep("analyzing");
   }
 
@@ -156,27 +191,16 @@ export default function CorrectionsPage() {
     const content = [
       `EDUMENTORYA ONE — RELEVÉ DE CORRECTION (${subject.toUpperCase()})`,
       `Document : ${selectedFile?.name || demoFileName || "Copie étudiant"}`,
-      `Note formative estimée : 16,5 / 20 (Mention Très Bien)`,
+      `Note formative estimée : ${resultScore.toFixed(1).replace(".", ",")} / 20 (${getMention(resultScore)})`,
       ``,
-      `STATISTIQUES :`,
-      `- Rigueur : 90%`,
-      `- Calcul : 75%`,
-      `- Méthode : 85%`,
-      ``,
-      `POINTS FORTS :`,
-      `Excellente rédaction sur la partie Analyse. La structure de votre démonstration sur la convergence est rigoureuse.`,
-      ``,
-      `POINT À CORRIGER (Exercice 2) :`,
-      `Attention au changement de signe lors du passage d'un terme à gauche de l'inégalité.`,
-      ``,
-      `Note : Ce relevé est un aperçu interactif en attente du branchement OCR Gemini.`,
+      resultFeedback,
     ].join("\n");
 
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `corrige-edumentorya-${subject.toLowerCase()}.txt`;
+    a.download = `corrige-edumentorya-${subject.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.txt`;
     a.click();
     URL.revokeObjectURL(url);
 
@@ -187,10 +211,14 @@ export default function CorrectionsPage() {
     });
   }
 
+  const rigueurPct = Math.min(98, Math.max(45, Math.round((resultScore / 20) * 100 + 4)));
+  const calculPct = Math.min(96, Math.max(40, Math.round((resultScore / 20) * 100 - 3)));
+  const methodePct = Math.min(98, Math.max(45, Math.round((resultScore / 20) * 100 + 1)));
+
   return (
     <PageTransition>
       <div className="mx-auto max-w-5xl space-y-8 pb-16">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <header className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-end sm:justify-between sm:text-left">
           <div>
             <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-secondary">
               Analyse OCR & Barème
@@ -202,8 +230,8 @@ export default function CorrectionsPage() {
               Importez votre copie (photo ou PDF) pour obtenir une analyse méthodologique détaillée.
             </p>
           </div>
-          <span className="self-start rounded-full border border-border-subtle bg-surface-base px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-petrol/55 sm:self-auto">
-            Aperçu interactif
+          <span className="rounded-full border border-border-subtle bg-surface-base px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-primary">
+            OCR & Vision IA
           </span>
         </header>
 
@@ -219,15 +247,17 @@ export default function CorrectionsPage() {
             >
               <div className="space-y-4 md:col-span-8">
                 {/* Subject selector */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-bold text-petrol/60">Matière :</span>
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                  <span className="w-full text-center text-xs font-bold text-petrol/60 sm:w-auto sm:text-left">
+                    Matière :
+                  </span>
                   {subjectPresets.map((item) => (
                     <button
                       key={item}
                       type="button"
                       onClick={() => setSubject(item)}
                       className={cn(
-                        "rounded-full px-3.5 py-1.5 text-xs font-bold transition",
+                        "rounded-full px-3 py-1.5 text-[11px] font-bold transition sm:px-3.5 sm:text-xs",
                         subject === item
                           ? "bg-primary text-white shadow-level-1"
                           : "border border-border-subtle bg-surface-base text-petrol/65 hover:text-petrol"
@@ -252,7 +282,7 @@ export default function CorrectionsPage() {
                       handleIncomingFile(e.dataTransfer.files?.[0]);
                     }}
                     className={cn(
-                      "flex flex-col items-center justify-center rounded-[calc(2rem-0.375rem)] border-2 border-dashed p-8 text-center transition-colors md:p-12",
+                      "flex flex-col items-center justify-center rounded-[calc(2rem-0.375rem)] border-2 border-dashed p-6 text-center transition-colors sm:p-8 md:p-12",
                       isDragging
                         ? "border-primary bg-primary/[0.06]"
                         : "border-primary/20 bg-surface-canvas/30"
@@ -279,16 +309,17 @@ export default function CorrectionsPage() {
                         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                           <UploadCloud className="h-8 w-8" />
                         </div>
-                        <h3 className="font-poppins text-xl font-bold text-petrol">
+                        <h3 className="font-poppins text-lg font-bold text-petrol sm:text-xl">
                           Déposez votre copie ici
                         </h3>
                         <p className="mt-1.5 text-xs font-medium text-petrol/55 md:text-sm">
                           Formats acceptés : JPEG, PNG, WEBP, PDF (Max 10 Mo)
                         </p>
 
-                        <div className="mt-6 flex flex-wrap justify-center gap-3">
+                        <div className="mt-6 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
                           <IslandButton
                             icon={Camera}
+                            className="w-full sm:w-auto"
                             onClick={() => cameraInputRef.current?.click()}
                           >
                             Prendre une photo
@@ -296,6 +327,7 @@ export default function CorrectionsPage() {
                           <IslandButton
                             variant="outline"
                             icon={FileText}
+                            className="w-full sm:w-auto"
                             onClick={() => fileInputRef.current?.click()}
                           >
                             Choisir un fichier
@@ -343,7 +375,7 @@ export default function CorrectionsPage() {
                           </button>
                         </div>
 
-                        <div className="flex flex-wrap justify-center gap-3">
+                        <div className="flex flex-col justify-center gap-3 sm:flex-row">
                           <IslandButton
                             variant="secondary"
                             icon={FileCheck2}
@@ -415,7 +447,7 @@ export default function CorrectionsPage() {
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.35, ease: EASE_FLUID }}
             >
-              <DoubleBezelContainer className="flex flex-col items-center justify-center space-y-8 p-10 md:p-16">
+              <DoubleBezelContainer className="flex flex-col items-center justify-center space-y-8 p-8 sm:p-12 md:p-16">
                 <div className="relative flex h-20 w-20 items-center justify-center">
                   <motion.div
                     animate={{ rotate: 360 }}
@@ -426,7 +458,7 @@ export default function CorrectionsPage() {
                 </div>
 
                 <div className="text-center">
-                  <h2 className="font-poppins text-2xl font-bold text-petrol">
+                  <h2 className="font-poppins text-xl font-bold text-petrol sm:text-2xl">
                     Analyse de votre copie en cours…
                   </h2>
                   <p className="mt-1.5 text-xs font-medium text-petrol/55">
@@ -475,28 +507,28 @@ export default function CorrectionsPage() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.45, ease: EASE_FLUID }}
             >
-              <DoubleBezelContainer className="p-6 md:p-10">
-                <div className="flex flex-col gap-10 lg:flex-row">
+              <DoubleBezelContainer className="p-5 sm:p-7 md:p-10">
+                <div className="flex flex-col gap-8 lg:flex-row lg:gap-10">
                   {/* Left Score & Metrics */}
-                  <div className="space-y-6 lg:w-1/3">
+                  <div className="space-y-5 lg:w-1/3">
                     <div className="flex flex-col items-center rounded-3xl border border-primary/15 bg-primary/[0.04] p-6 text-center">
                       <span className="mb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-petrol/50">
                         Note Formative · {subject}
                       </span>
-                      <AnimatedScoreRing score={16.5} size={146} />
+                      <AnimatedScoreRing score={resultScore} size={146} />
                       <span className="mt-4 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-emerald-600">
-                        Mention Très Bien
+                        {getMention(resultScore)}
                       </span>
                     </div>
 
                     <div className="space-y-4 rounded-2xl border border-border-subtle bg-surface-canvas/50 p-5">
                       <h4 className="text-[10px] font-bold uppercase tracking-widest text-petrol/50">
-                        Critères d’évaluation
+                        Indicateurs estimés
                       </h4>
                       {[
-                        { l: "Rigueur", v: 90, tone: "bg-primary" },
-                        { l: "Calcul", v: 75, tone: "bg-secondary" },
-                        { l: "Méthode", v: 85, tone: "bg-tertiary" },
+                        { l: "Rigueur", v: rigueurPct, tone: "bg-primary" },
+                        { l: "Calcul", v: calculPct, tone: "bg-secondary" },
+                        { l: "Méthode", v: methodePct, tone: "bg-tertiary" },
                       ].map((s, i) => (
                         <div key={s.l} className="space-y-1.5">
                           <div className="flex justify-between text-xs font-bold">
@@ -509,79 +541,53 @@ export default function CorrectionsPage() {
                     </div>
                   </div>
 
-                  {/* Right Detailed Feedback */}
-                  <div className="flex-1 space-y-6">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
-                          <Brain className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <h2 className="font-poppins text-xl font-bold text-petrol">
-                            Feedback du Mentor
-                          </h2>
-                          <p className="text-xs text-petrol/55">
-                            Document : {selectedFile?.name || demoFileName}
-                          </p>
-                        </div>
+                  {/* Right AI Detailed Feedback */}
+                  <div className="min-w-0 flex-1 space-y-6">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary/10 text-secondary">
+                        <Brain className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <h2 className="font-poppins text-xl font-bold text-petrol">
+                          Feedback du Mentor
+                        </h2>
+                        <p className="truncate text-xs text-petrol/55">
+                          Document : {selectedFile?.name || demoFileName}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="space-y-4">
-                      <motion.div
-                        initial={{ opacity: 0, x: 8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.1, ...SPRING_SNAPPY }}
-                        className="flex gap-4 rounded-2xl border border-emerald-100 bg-emerald-50 p-5 text-emerald-900"
-                      >
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                        <div>
-                          <p className="text-sm font-bold">Points maîtrisés (Exercice 1)</p>
-                          <p className="mt-1 text-xs leading-relaxed opacity-90 md:text-sm">
-                            Excellente rédaction sur la partie {subject}. L’enchaînement logique de
-                            votre démonstration et le choix des notations sont rigoureux.
-                          </p>
-                        </div>
-                      </motion.div>
-
-                      <motion.div
-                        initial={{ opacity: 0, x: 8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.2, ...SPRING_SNAPPY }}
-                        className="flex gap-4 rounded-2xl border border-amber-100 bg-amber-50 p-5 text-amber-900"
-                      >
-                        <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                        <div>
-                          <p className="text-sm font-bold">Attention au signe (Exercice 2)</p>
-                          <p className="mt-1 text-xs leading-relaxed opacity-90 md:text-sm">
-                            Vous avez omis le changement de signe lors du passage du terme à gauche
-                            de l’inégalité. La méthode reste valide, mais le résultat final est
-                            décalé.
-                          </p>
-                        </div>
-                      </motion.div>
+                    <div className="rounded-2xl border border-border-subtle bg-surface-canvas/40 p-4 sm:p-5">
+                      <ChatMessageContent content={resultFeedback} />
                     </div>
 
-                    <div className="flex flex-wrap gap-3 border-t border-border-subtle pt-6">
+                    <div className="flex flex-col gap-3 border-t border-border-subtle pt-5 sm:flex-row sm:flex-wrap">
                       <IslandButton
                         variant="secondary"
                         icon={Brain}
+                        className="w-full sm:w-auto"
                         onClick={() =>
                           router.push(
                             `/mentor?topic=${encodeURIComponent(
-                              `Erreur de signe et méthode en ${subject}`
+                              `Approfondir la correction de mon devoir ${selectedFile?.name || demoFileName} en ${subject}`
                             )}`
                           )
                         }
                       >
                         Approfondir avec le Mentor
                       </IslandButton>
-                      <IslandButton variant="outline" icon={Download} onClick={handleDownloadReport}>
+                      <IslandButton
+                        variant="outline"
+                        icon={Download}
+                        className="w-full sm:w-auto"
+                        onClick={handleDownloadReport}
+                      >
                         Télécharger le corrigé
                       </IslandButton>
                       <IslandButton
                         variant="ghost"
                         icon={RotateCcw}
+                        className="w-full sm:w-auto"
                         onClick={() => {
                           clearFile();
                           setStep("upload");

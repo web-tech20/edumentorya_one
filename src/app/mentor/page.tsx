@@ -1,14 +1,12 @@
 "use client";
 
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSearchParams } from "next/navigation";
-import { DoubleBezelContainer } from "@/components/ui/DoubleBezelContainer";
 import { Logo } from "@/components/ui/Logo";
 import { cn } from "@/lib/utils";
 import {
   Send,
-  Brain,
   Copy,
   Check,
   RotateCcw,
@@ -21,34 +19,31 @@ import {
   Paperclip,
   FileText,
   Image as ImageIcon,
+  SlidersHorizontal,
+  ArrowDown,
+  BookOpen,
+  RefreshCw,
+  Loader2,
+  Share2,
 } from "lucide-react";
-import { PageTransition } from "@/components/ui/PageTransition";
 import { useToast } from "@/components/ui/ToastProvider";
 import { EASE_FLUID, SPRING_SNAPPY } from "@/components/ui/MotionPrimitives";
 import { submitMentorQuery } from "@/app/actions/ai";
 import { ChatMessageContent } from "@/components/mentor/ChatMessageContent";
 import { IslandButton } from "@/components/ui/IslandButton";
-import * as pdfjsLib from "pdfjs-dist";
-
-if (typeof window !== "undefined") {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
-}
-
-interface MentorStep {
-  t: string;
-  c: string;
-}
+import { extractPdfText } from "@/lib/extractPdfText";
 
 interface ChatMessage {
   id: string;
   role: "mentor" | "user";
   content: string;
-  formula?: string;
-  steps?: MentorStep[];
   suggestions?: string[];
   timestamp: string;
   fileName?: string;
   fileType?: "image" | "pdf";
+  filePreview?: string;
+  isError?: boolean;
+  retryPrompt?: string;
 }
 
 interface ChatConversation {
@@ -58,6 +53,15 @@ interface ChatConversation {
   messages: ChatMessage[];
   updatedAt: number;
 }
+
+interface AttachedFileState {
+  base64: string;
+  type: "image" | "pdf";
+  name: string;
+  extractedText?: string;
+}
+
+const STORAGE_KEY = "edumentorya_chat_history";
 
 const defaultPresets = [
   "Mon Domaine Profil",
@@ -75,54 +79,77 @@ const initialMessages: ChatMessage[] = [
     id: "m-1",
     role: "mentor",
     content:
-      "Bonjour ! Je suis votre mentor académique IA. Choisissez ou saisissez votre matière ci-dessous, puis posez-moi vos questions de cours, envoyez des photos de schémas ou des fichiers PDF.",
+      "Bonjour ! Je suis votre **Mentor IA académique**. Posez-moi une question de cours, envoyez la photo d'un exercice ou joignez un PDF — je vous guide étape par étape.",
     suggestions: [
       "Expliquer un théorème clé",
       "Corrigé d'exercice pas à pas",
-      "Analyser un schéma ou document PDF",
+      "Méthode pour réussir mon partiel",
     ],
     timestamp: "Maintenant",
   },
 ];
 
+function formatTitle(messages: ChatMessage[]): string {
+  const firstUser = messages.find((m) => m.role === "user");
+  if (!firstUser) return "Nouvelle session";
+  const clean = firstUser.content.trim().replace(/\s+/g, " ");
+  return clean.length > 36 ? `${clean.slice(0, 36)}…` : clean;
+}
+
+function sanitizeForStorage(convs: ChatConversation[]): ChatConversation[] {
+  return convs.slice(0, 30).map((c) => ({
+    ...c,
+    messages: c.messages.map(({ filePreview: _fp, ...rest }) => rest),
+  }));
+}
+
 function MentorWorkspace() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
+
   const [selectedSubject, setSelectedSubject] = useState<string>("Mon Domaine Profil");
   const [customSubjectInput, setCustomSubjectInput] = useState<string>("");
-  const [subjectPickerOpen, setSubjectPickerOpen] = useState<boolean>(false);
   const [socraticMode, setSocraticMode] = useState(false);
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [hasLoadedStorage, setHasLoadedStorage] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [subjectSectionOpen, setSubjectSectionOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const [input, setInput] = useState("");
-  const [attachedFile, setAttachedFile] = useState<{ base64: string; type: "image" | "pdf"; name: string } | null>(null);
+  const [attachedFile, setAttachedFile] = useState<AttachedFileState | null>(null);
+  const [isExtractingPdf, setIsExtractingPdf] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const handledTopicRef = useRef<string | null>(null);
 
-  // Load conversations from localStorage on mount
+  // Load conversations once from localStorage
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("edumentorya_chat_history");
+      const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed: ChatConversation[] = JSON.parse(saved);
-        if (parsed.length > 0) {
+        if (Array.isArray(parsed) && parsed.length > 0) {
           setConversations(parsed);
           setActiveConvId(parsed[0].id);
-          setMessages(parsed[0].messages);
+          setMessages(parsed[0].messages?.length ? parsed[0].messages : initialMessages);
           setSelectedSubject(parsed[0].domain || "Mon Domaine Profil");
+          setHasLoadedStorage(true);
           return;
         }
       }
     } catch {
-      // fallback
+      // ignore corrupted storage
     }
 
     const defaultId = `conv-${Date.now()}`;
@@ -135,48 +162,92 @@ function MentorWorkspace() {
     };
     setConversations([initialConv]);
     setActiveConvId(defaultId);
+    setHasLoadedStorage(true);
   }, []);
 
-  // Save conversations to localStorage whenever messages change
+  // Persist active conversation cleanly
   useEffect(() => {
-    if (!activeConvId) return;
+    if (!hasLoadedStorage || !activeConvId) return;
     setConversations((prev) => {
       const index = prev.findIndex((c) => c.id === activeConvId);
-      const title = messages.length > 1 ? messages[1].content.slice(0, 32) + "..." : "Nouvelle session";
       const updatedConv: ChatConversation = {
         id: activeConvId,
-        title,
+        title: formatTitle(messages),
         domain: selectedSubject,
         messages,
         updatedAt: Date.now(),
       };
 
-      let next: ChatConversation[];
+      const next = index >= 0 ? [...prev] : [updatedConv, ...prev];
       if (index >= 0) {
-        next = [...prev];
         next[index] = updatedConv;
-      } else {
-        next = [updatedConv, ...prev];
       }
 
       try {
-        window.localStorage.setItem("edumentorya_chat_history", JSON.stringify(next));
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeForStorage(next)));
       } catch {
-        // ignore storage error
+        // ignore quota exceeded
       }
       return next;
     });
-  }, [messages, selectedSubject, activeConvId]);
+  }, [messages, selectedSubject, activeConvId, hasLoadedStorage]);
+
+  // Auto-resize textarea smoothly
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+  }, [input]);
+
+  // Scroll to bottom when new messages arrive if near bottom
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({
-      top: scrollRef.current.scrollHeight,
-      behavior: "smooth",
-    });
-  }, [messages, isTyping]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distanceFromBottom < 260 || isTyping) {
+      scrollToBottom("smooth");
+    }
+  }, [messages, isTyping, scrollToBottom]);
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+  // Track scroll position for floating scroll-to-bottom button
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distanceFromBottom > 180);
+  }, []);
+
+  // Close menu on outside click / Escape
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        setHistoryOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
@@ -194,87 +265,129 @@ function MentorWorkspace() {
     if (!isImage && !isPdf) {
       toast({
         title: "Format non pris en charge",
-        description: "Veuillez joindre une image (JPEG, PNG) ou un fichier PDF.",
+        description: "Joignez une image (JPEG, PNG, WEBP) ou un fichier PDF.",
         tone: "warning",
       });
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result as string;
+    if (isImage) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setAttachedFile({
+          base64: reader.result as string,
+          type: "image",
+          name: file.name,
+        });
+        toast({ title: "Image prête", description: file.name, tone: "success" });
+      };
+      reader.readAsDataURL(file);
+    } else {
+      setIsExtractingPdf(true);
+      const extractedText = await extractPdfText(file);
+      setIsExtractingPdf(false);
       setAttachedFile({
-        base64,
-        type: isImage ? "image" : "pdf",
+        base64: "",
+        type: "pdf",
         name: file.name,
+        extractedText,
       });
       toast({
-        title: isImage ? "Image jointe" : "PDF joint",
-        description: file.name,
-        tone: "success",
-      });
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
-  }
-
-  const sendPrompt = async (rawText: string) => {
-    const text = rawText.trim();
-    if ((!text && !attachedFile) || isTyping) return;
-
-    const nowLabel = new Intl.DateTimeFormat("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date());
-
-    const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
-      role: "user",
-      content: text || (attachedFile ? `[Fichier joint : ${attachedFile.name}]` : ""),
-      timestamp: nowLabel,
-      fileName: attachedFile?.name,
-      fileType: attachedFile?.type,
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    const fileToSend = attachedFile;
-    setInput("");
-    setAttachedFile(null);
-    setIsTyping(true);
-
-    const result = await submitMentorQuery(text, selectedSubject, socraticMode, fileToSend || undefined);
-
-    if (!result.ok && result.error) {
-      toast({
-        title: "Avertissement Quota / IA",
-        description: result.error,
-        tone: "warning",
+        title: extractedText ? "PDF analysé & prêt" : "PDF joint",
+        description: extractedText
+          ? `${file.name} — texte extrait automatiquement.`
+          : `${file.name} (aucun texte sélectionnable détecté).`,
+        tone: extractedText ? "success" : "info",
       });
     }
+  }
 
-    const replyContent = result.ok
-      ? result.response
-      : (result.error || "Désolé, une erreur est survenue lors de la communication avec le mentor IA.");
-    const replyMsg: ChatMessage = {
-      id: `m-${Date.now()}`,
-      role: "mentor",
-      content: replyContent,
-      timestamp: nowLabel,
-      suggestions: ["Exemple pratique", "Passer à l'exercice", "Résumer en 3 points"],
-    };
+  const sendPrompt = useCallback(
+    async (rawText: string, options?: { isRetry?: boolean; overrideFile?: AttachedFileState | null }) => {
+      const text = rawText.trim();
+      const fileToSend = options?.overrideFile !== undefined ? options.overrideFile : attachedFile;
+      if ((!text && !fileToSend) || isTyping) return;
 
-    setMessages((prev) => [...prev, replyMsg]);
-    setIsTyping(false);
-  };
+      const nowLabel = new Intl.DateTimeFormat("fr-FR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date());
+
+      const historyPayload = messages
+        .filter((m) => !m.isError && m.id !== "m-1")
+        .slice(-6)
+        .map((m) => ({
+          role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+          content: m.content,
+        }));
+
+      if (!options?.isRetry) {
+        const userMsg: ChatMessage = {
+          id: `u-${Date.now()}`,
+          role: "user",
+          content: text || (fileToSend ? `Analyse ce fichier : ${fileToSend.name}` : ""),
+          timestamp: nowLabel,
+          fileName: fileToSend?.name,
+          fileType: fileToSend?.type,
+          filePreview: fileToSend?.type === "image" ? fileToSend.base64 : undefined,
+        };
+        setMessages((prev) => [...prev, userMsg]);
+      } else {
+        setMessages((prev) => prev.filter((m) => !m.isError));
+      }
+
+      setInput("");
+      setAttachedFile(null);
+      setIsTyping(true);
+      setMenuOpen(false);
+      requestAnimationFrame(() => scrollToBottom("smooth"));
+
+      const result = await submitMentorQuery(
+        text,
+        selectedSubject,
+        socraticMode,
+        fileToSend || undefined,
+        historyPayload
+      );
+
+      if (!result.ok) {
+        toast({
+          title: "Réponse indisponible",
+          description: result.error,
+          tone: "warning",
+        });
+      }
+
+      const replyMsg: ChatMessage = result.ok
+        ? {
+            id: `m-${Date.now()}`,
+            role: "mentor",
+            content: result.response,
+            timestamp: nowLabel,
+            suggestions: ["Exemple concret", "Exercice d'application", "Résumer en 3 points"],
+          }
+        : {
+            id: `err-${Date.now()}`,
+            role: "mentor",
+            content: result.error || "Une erreur est survenue lors de la réponse du mentor IA.",
+            timestamp: nowLabel,
+            isError: true,
+            retryPrompt: text,
+          };
+
+      setMessages((prev) => [...prev, replyMsg]);
+      setIsTyping(false);
+    },
+    [attachedFile, isTyping, messages, scrollToBottom, selectedSubject, socraticMode, toast]
+  );
 
   useEffect(() => {
     const topic = searchParams.get("topic");
-    if (topic && handledTopicRef.current !== topic) {
+    if (topic && hasLoadedStorage && handledTopicRef.current !== topic) {
       handledTopicRef.current = topic;
       sendPrompt(`Explique-moi : ${topic}`);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, hasLoadedStorage, sendPrompt]);
 
   function handleNewChat() {
     const newId = `conv-${Date.now()}`;
@@ -289,14 +402,16 @@ function MentorWorkspace() {
     setActiveConvId(newId);
     setMessages(initialMessages);
     setHistoryOpen(false);
+    setMenuOpen(false);
     toast({ title: "Nouvelle conversation créée", tone: "info" });
   }
 
   function handleSelectChat(conv: ChatConversation) {
     setActiveConvId(conv.id);
-    setMessages(conv.messages);
+    setMessages(conv.messages?.length ? conv.messages : initialMessages);
     setSelectedSubject(conv.domain || "Mon Domaine Profil");
     setHistoryOpen(false);
+    setMenuOpen(false);
   }
 
   function handleDeleteChat(e: React.MouseEvent, id: string) {
@@ -304,7 +419,7 @@ function MentorWorkspace() {
     const next = conversations.filter((c) => c.id !== id);
     setConversations(next);
     try {
-      window.localStorage.setItem("edumentorya_chat_history", JSON.stringify(next));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizeForStorage(next)));
     } catch {
       // ignore
     }
@@ -323,13 +438,23 @@ function MentorWorkspace() {
   function handleCopy(msg: ChatMessage) {
     navigator.clipboard?.writeText(msg.content);
     setCopiedId(msg.id);
-    toast({ title: "Réponse copiée dans le presse-papiers", tone: "success" });
+    toast({ title: "Réponse copiée", tone: "success" });
     window.setTimeout(() => setCopiedId(null), 1800);
+  }
+
+  function handleCopyConversation() {
+    const transcript = messages
+      .map((m) => `[${m.role === "user" ? "Étudiant" : "Mentor IA"} · ${m.timestamp}]\n${m.content}`)
+      .join("\n\n---\n\n");
+    navigator.clipboard?.writeText(transcript);
+    setMenuOpen(false);
+    toast({ title: "Conversation entière copiée", tone: "success" });
   }
 
   function handleReset() {
     setMessages(initialMessages);
     setIsTyping(false);
+    setMenuOpen(false);
     toast({ title: "Séance réinitialisée", tone: "info" });
   }
 
@@ -337,199 +462,364 @@ function MentorWorkspace() {
     const next = !socraticMode;
     setSocraticMode(next);
     toast({
-      title: next ? "Mode Socratique activé" : "Mode Explication directe activé",
+      title: next ? "Mode Socratique activé" : "Mode Direct activé",
       description: next
-        ? "Le mentor vous guidera par questions pour stimuler votre réflexion."
-        : "Le mentor fournira les démonstrations complètes étape par étape.",
+        ? "Le mentor vous guidera par questions progressives."
+        : "Le mentor fournira les explications complètes.",
       tone: "info",
     });
   }
 
+  function applyCustomSubject() {
+    const trimmed = customSubjectInput.trim();
+    if (!trimmed) return;
+    setSelectedSubject(trimmed);
+    setCustomSubjectInput("");
+    setSubjectSectionOpen(false);
+    setMenuOpen(false);
+    toast({ title: `Matière active : ${trimmed}`, tone: "success" });
+  }
+
+  const groupedConversations = Object.entries(
+    conversations.reduce((acc, conv) => {
+      const subj = conv.domain || "Mon Domaine Profil";
+      if (!acc[subj]) acc[subj] = [];
+      acc[subj].push(conv);
+      return acc;
+    }, {} as Record<string, ChatConversation[]>)
+  );
+
   return (
-    <PageTransition>
-      <div className="mx-auto flex h-[calc(100dvh-118px)] max-w-4xl flex-col md:h-[calc(100dvh-132px)]">
-        {/* Header */}
-        <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-surface-base shadow-ai-glow ring-1 ring-secondary/20">
-              <Logo size="sm" showText={false} />
-            </div>
-            <div>
-              <h1 className="font-poppins text-lg font-bold leading-tight text-petrol md:text-xl">
-                Mentor IA Multimodal
-              </h1>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-secondary">
-                {socraticMode ? "Mode Socratique · Guidé" : "Expert Académique · Direct"}
-              </p>
-            </div>
+    <div className="relative mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden bg-surface-base md:rounded-3xl md:border md:border-border-subtle md:shadow-level-2">
+      {/* Ultra-slim Chat Toolbar */}
+      <header className="relative z-20 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border-subtle/80 bg-surface-base/95 px-3 backdrop-blur-xl sm:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-canvas ring-1 ring-primary/15">
+            <Logo size="sm" showText={false} className="scale-[0.82]" />
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-surface-base"
+            />
           </div>
-
-          <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <h1 className="truncate font-poppins text-[13px] font-bold leading-tight text-petrol sm:text-sm">
+              Mentor IA
+            </h1>
             <button
               type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border-subtle bg-surface-base px-3 text-[11px] font-bold text-petrol transition hover:border-primary/40 hover:text-primary"
+              onClick={() => {
+                setMenuOpen(true);
+                setSubjectSectionOpen(true);
+              }}
+              className="flex max-w-[180px] items-center gap-1 truncate text-[10px] font-bold uppercase tracking-wider text-secondary transition hover:text-primary sm:max-w-[300px]"
             >
-              <History className="h-3.5 w-3.5 text-primary" />
-              <span className="hidden sm:inline">Historique ({conversations.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleNewChat}
-              title="Nouvelle conversation"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-3 text-[11px] font-bold text-white transition hover:bg-primary-dark"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Nouveau</span>
+              <span className="truncate">{selectedSubject}</span>
+              <span className="opacity-45">·</span>
+              <span className={cn("shrink-0", socraticMode ? "text-secondary" : "text-primary")}>
+                {socraticMode ? "Socratique" : "Direct"}
+              </span>
             </button>
           </div>
-        </header>
+        </div>
 
-        {/* Subject Bar & Collapsible Picker */}
-        <div className="mb-2 space-y-2">
-          <div className="flex items-center justify-between rounded-2xl border border-border-subtle bg-surface-base px-4 py-2.5 shadow-level-1">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse shrink-0" />
-              <div className="min-w-0 truncate">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-secondary">Matière active (IA)</p>
-                <p className="text-xs font-extrabold text-petrol truncate">{selectedSubject}</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSubjectPickerOpen(!subjectPickerOpen)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20 shrink-0"
-            >
-              <span>{subjectPickerOpen ? "Masquer" : "Changer de matière"}</span>
-            </button>
-          </div>
+        {/* Compact Controls: New + Unified Menu */}
+        <div className="flex shrink-0 items-center gap-1.5" ref={menuRef}>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={handleNewChat}
+            aria-label="Nouvelle conversation"
+            title="Nouvelle conversation"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border-subtle bg-surface-canvas/70 text-petrol transition hover:border-primary/40 hover:text-primary"
+          >
+            <Plus className="h-4 w-4" />
+          </motion.button>
 
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-label="Options du mentor"
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition",
+              menuOpen
+                ? "border-primary bg-primary text-white shadow-level-1"
+                : "border-border-subtle bg-surface-canvas/70 text-petrol hover:border-primary/40 hover:text-primary"
+            )}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Menu</span>
+          </motion.button>
+
+          {/* Compact Options Popover / Mobile Centered Sheet */}
           <AnimatePresence>
-            {subjectPickerOpen && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden rounded-2xl border border-border-subtle bg-surface-base p-4 shadow-level-2 space-y-3"
-              >
-                <p className="text-[11px] font-bold uppercase tracking-wider text-secondary">
-                  Choisissez une discipline ou saisissez votre matière :
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {defaultPresets.map((preset) => {
-                    const active = selectedSubject === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSubject(preset);
-                          setCustomSubjectInput("");
-                          setSubjectPickerOpen(false);
-                          toast({ title: `Matière sélectionnée : ${preset}`, tone: "info" });
-                        }}
+            {menuOpen && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setMenuOpen(false)}
+                  className="fixed inset-0 z-30 bg-petrol/25 backdrop-blur-[2px] sm:hidden"
+                />
+                <motion.div
+                  initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
+                  className="fixed inset-x-3 top-[108px] z-40 mx-auto max-h-[75dvh] w-auto max-w-sm overflow-y-auto rounded-3xl bg-surface-base/75 p-1.5 ring-1 ring-border-subtle shadow-level-3 backdrop-blur-xl scrollbar-hide sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:mx-0 sm:w-80"
+                >
+                  <div className="space-y-2 rounded-[calc(1.5rem-0.375rem)] bg-surface-base p-3.5">
+                    {/* Mode Socratique Toggle */}
+                    <button
+                      type="button"
+                      onClick={toggleSocratic}
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface-canvas/60 px-3.5 py-2.5 text-left transition hover:border-secondary/40"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "flex h-8 w-8 items-center justify-center rounded-xl transition-colors",
+                            socraticMode
+                              ? "bg-signature-gradient text-white shadow-ai-glow"
+                              : "bg-secondary/10 text-secondary"
+                          )}
+                        >
+                          <Lightbulb className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold text-petrol">Mode Socratique</p>
+                          <p className="text-[10px] text-petrol/55">
+                            {socraticMode ? "Actif · Questions guidées" : "Inactif · Réponses directes"}
+                          </p>
+                        </div>
+                      </div>
+                      <span
                         className={cn(
-                          "relative shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all",
-                          active ? "bg-primary text-white shadow-level-1" : "bg-surface-canvas text-petrol/70 hover:bg-surface-base hover:text-petrol border border-border-subtle"
+                          "relative flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors",
+                          socraticMode ? "bg-secondary" : "bg-petrol/20"
                         )}
                       >
-                        {preset}
-                      </button>
-                    );
-                  })}
-                </div>
+                        <motion.span
+                          layout
+                          transition={SPRING_SNAPPY}
+                          className={cn(
+                            "h-4 w-4 rounded-full bg-white shadow-sm",
+                            socraticMode ? "ml-auto" : "mr-auto"
+                          )}
+                        />
+                      </span>
+                    </button>
 
-                {/* Custom Subject Input */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={customSubjectInput}
-                    onChange={(e) => setCustomSubjectInput(e.target.value)}
-                    placeholder="Ou saisissez votre propre matière (ex: Droit des contrats...)"
-                    className="h-11 flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3.5 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:ring-2 focus:ring-primary/15"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!customSubjectInput.trim()) return;
-                      const subj = customSubjectInput.trim();
-                      setSelectedSubject(subj);
-                      setSubjectPickerOpen(false);
-                      toast({ title: `Matière personnalisée définie : ${subj}`, tone: "success" });
-                    }}
-                    className="h-11 rounded-xl bg-primary px-5 text-xs md:text-sm font-bold text-white transition hover:bg-primary-dark shadow-level-1 shrink-0"
-                  >
-                    Appliquer
-                  </button>
-                </div>
-              </motion.div>
+                    {/* Subject Selector Accordion */}
+                    <div className="rounded-2xl border border-border-subtle bg-surface-canvas/40">
+                      <button
+                        type="button"
+                        onClick={() => setSubjectSectionOpen((v) => !v)}
+                        className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                            <BookOpen className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-petrol">Matière active</p>
+                            <p className="truncate text-[10px] font-semibold text-primary">
+                              {selectedSubject}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold text-petrol/45">
+                          {subjectSectionOpen ? "Fermer" : "Changer"}
+                        </span>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {subjectSectionOpen && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="overflow-hidden border-t border-border-subtle/70"
+                          >
+                            <div className="space-y-2.5 p-3">
+                              <div className="flex flex-wrap gap-1.5">
+                                {defaultPresets.map((preset) => {
+                                  const active = selectedSubject === preset;
+                                  return (
+                                    <button
+                                      key={preset}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedSubject(preset);
+                                        setSubjectSectionOpen(false);
+                                        setMenuOpen(false);
+                                        toast({ title: `Matière : ${preset}`, tone: "info" });
+                                      }}
+                                      className={cn(
+                                        "rounded-full px-2.5 py-1 text-[10.5px] font-bold transition",
+                                        active
+                                          ? "bg-primary text-white shadow-level-1"
+                                          : "border border-border-subtle bg-surface-base text-petrol/75 hover:border-primary/40 hover:text-primary"
+                                      )}
+                                    >
+                                      {preset}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={customSubjectInput}
+                                  onChange={(e) => setCustomSubjectInput(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      applyCustomSubject();
+                                    }
+                                  }}
+                                  placeholder="Autre matière…"
+                                  className="h-9 min-w-0 flex-1 rounded-xl border border-border-subtle bg-surface-base px-3 text-xs text-petrol outline-none focus:border-primary"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={applyCustomSubject}
+                                  className="h-9 shrink-0 rounded-xl bg-primary px-3 text-[11px] font-bold text-white transition hover:bg-primary-dark"
+                                >
+                                  OK
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+
+                    {/* Action Items */}
+                    <div className="space-y-1 border-t border-border-subtle pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setHistoryOpen(true);
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold text-petrol transition hover:bg-surface-canvas hover:text-primary"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <History className="h-4 w-4 text-primary" />
+                          Historique des sessions
+                        </span>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+                          {conversations.length}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopyConversation}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-petrol transition hover:bg-surface-canvas hover:text-primary"
+                      >
+                        <Share2 className="h-4 w-4 text-petrol/55" />
+                        Copier la conversation
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-red-500 transition hover:bg-red-500/10"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        Réinitialiser la séance
+                      </button>
+                    </div>
+                  </div>
+                </motion.div>
+              </>
             )}
           </AnimatePresence>
         </div>
+      </header>
 
-        {/* Chat Area */}
-        <DoubleBezelContainer
-          outerClassName="flex-1 min-h-0 flex flex-col"
-          className="flex h-full flex-col bg-surface-canvas/35"
+      {/* Main Full-Space Messages Area */}
+      <div className="relative flex min-h-0 flex-1 flex-col bg-surface-canvas/35">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-6 sm:py-6"
         >
-          <div
-            ref={scrollRef}
-            className="flex-1 space-y-5 overflow-y-auto p-4 md:p-7 scrollbar-hide"
-          >
+          <div className="mx-auto flex max-w-3xl flex-col space-y-4 sm:space-y-5">
             <AnimatePresence initial={false}>
               {messages.map((msg) => (
                 <motion.div
                   key={msg.id}
-                  initial={{ opacity: 0, y: 12, scale: 0.98 }}
+                  initial={{ opacity: 0, y: 12, scale: 0.985 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ duration: 0.35, ease: EASE_FLUID }}
+                  transition={{ duration: 0.3, ease: EASE_FLUID }}
                   className={cn(
-                    "flex flex-col max-w-[92%] md:max-w-[88%]",
-                    msg.role === "user" ? "ml-auto items-end" : "items-start"
+                    "flex flex-col",
+                    msg.role === "user"
+                      ? "ml-auto max-w-[88%] items-end sm:max-w-[78%]"
+                      : "w-full items-start"
                   )}
                 >
                   <div
                     className={cn(
-                      "group relative p-4 text-sm leading-relaxed shadow-level-1 md:p-5",
+                      "relative min-w-0 max-w-full shadow-level-1",
                       msg.role === "user"
-                        ? "rounded-2xl rounded-tr-sm bg-primary text-white whitespace-pre-wrap"
-                        : "rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base text-petrol w-full"
+                        ? "rounded-2xl rounded-tr-sm bg-primary px-4 py-3 text-[14px] leading-relaxed text-white whitespace-pre-wrap break-words"
+                        : msg.isError
+                          ? "w-full rounded-2xl rounded-tl-sm border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3.5 text-petrol"
+                          : "w-full rounded-2xl rounded-tl-sm border border-border-subtle/80 bg-surface-base px-4 py-3.5 text-petrol sm:px-5 sm:py-4"
                     )}
                   >
-                    {msg.fileName && (
-                      <div className="mb-3 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-1.5 text-xs font-semibold">
-                        {msg.fileType === "image" ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
-                        <span>{msg.fileName}</span>
+                    {msg.filePreview && (
+                      <div className="mb-2.5 overflow-hidden rounded-xl border border-white/15">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={msg.filePreview}
+                          alt={msg.fileName || "Image jointe"}
+                          className="max-h-56 w-full object-cover"
+                        />
+                      </div>
+                    )}
+
+                    {msg.fileName && !msg.filePreview && (
+                      <div
+                        className={cn(
+                          "mb-2.5 inline-flex max-w-full items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold",
+                          msg.role === "user" ? "bg-white/15 text-white" : "bg-surface-canvas text-primary"
+                        )}
+                      >
+                        {msg.fileType === "image" ? (
+                          <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">{msg.fileName}</span>
                       </div>
                     )}
 
                     {msg.role === "user" ? (
-                      <p>{msg.content}</p>
+                      <p className="leading-relaxed">{msg.content}</p>
                     ) : (
                       <ChatMessageContent content={msg.content} />
                     )}
 
-                    {msg.formula && (
-                      <div className="mt-3 rounded-xl border border-primary/15 bg-primary/[0.06] px-3.5 py-2.5 font-mono text-xs font-medium text-primary">
-                        {msg.formula}
-                      </div>
+                    {msg.isError && msg.retryPrompt !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => sendPrompt(msg.retryPrompt || "", { isRetry: true })}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500/20 px-3 py-1.5 text-[11px] font-bold text-amber-700 transition hover:bg-amber-500/30 dark:text-amber-300"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Réessayer
+                      </button>
                     )}
 
-                    {msg.steps && (
-                      <div className="mt-4 space-y-3 border-t border-border-subtle pt-3.5">
-                        {msg.steps.map((s, idx) => (
-                          <div key={idx} className="space-y-0.5">
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-secondary">
-                              {s.t}
-                            </p>
-                            <p className="text-xs leading-relaxed text-petrol/75">{s.c}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {msg.role === "mentor" && (
-                      <div className="mt-3 flex items-center justify-between border-t border-border-subtle/60 pt-2.5 text-[10px] text-petrol/45">
+                    {msg.role === "mentor" && !msg.isError && (
+                      <div className="mt-3 flex items-center justify-between border-t border-border-subtle/60 pt-2 text-[10px] text-petrol/45">
                         <span>{msg.timestamp}</span>
                         <button
                           type="button"
@@ -551,7 +841,7 @@ function MentorWorkspace() {
                   </div>
 
                   {msg.suggestions && (
-                    <div className="mt-2.5 flex flex-wrap gap-2">
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {msg.suggestions.map((s) => (
                         <motion.button
                           key={s}
@@ -560,7 +850,7 @@ function MentorWorkspace() {
                           whileTap={{ scale: 0.96 }}
                           transition={SPRING_SNAPPY}
                           onClick={() => sendPrompt(s)}
-                          className="rounded-full border border-secondary/25 bg-secondary/[0.07] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-secondary transition hover:bg-secondary hover:text-white"
+                          className="rounded-full border border-secondary/25 bg-secondary/[0.07] px-3 py-1.5 text-[10.5px] font-bold text-secondary transition hover:bg-secondary hover:text-white"
                         >
                           {s}
                         </motion.button>
@@ -573,20 +863,20 @@ function MentorWorkspace() {
               {isTyping && (
                 <motion.div
                   key="typing-indicator"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  className="flex max-w-[200px] items-center gap-2 rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base px-4 py-3 shadow-level-1"
+                  initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  className="inline-flex w-fit items-center gap-2.5 rounded-2xl rounded-tl-sm border border-border-subtle bg-surface-base px-4 py-3 shadow-level-1"
                 >
-                  <span className="text-xs font-semibold text-petrol/60">Le mentor analyse</span>
+                  <span className="text-xs font-semibold text-petrol/65">Le mentor réfléchit</span>
                   <span className="flex gap-1">
                     {[0, 1, 2].map((dot) => (
                       <motion.span
                         key={dot}
-                        animate={{ y: [0, -4, 0] }}
+                        animate={{ y: [0, -4, 0], opacity: [0.45, 1, 0.45] }}
                         transition={{
                           repeat: Infinity,
-                          duration: 0.75,
+                          duration: 0.8,
                           delay: dot * 0.14,
                         }}
                         className="h-1.5 w-1.5 rounded-full bg-secondary"
@@ -597,93 +887,164 @@ function MentorWorkspace() {
               )}
             </AnimatePresence>
           </div>
+        </div>
 
-          {/* Attached File Preview */}
-          {attachedFile && (
-            <div className="mx-4 mb-2 flex items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 px-4 py-2.5 text-xs font-semibold text-primary">
-              <div className="flex items-center gap-2 truncate">
-                {attachedFile.type === "image" ? <ImageIcon className="h-4 w-4 shrink-0" /> : <FileText className="h-4 w-4 shrink-0" />}
-                <span className="truncate">Fichier joint : {attachedFile.name}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAttachedFile(null)}
-                className="rounded-full p-1 hover:bg-primary/20"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
+        {/* Scroll-to-bottom Floating Button */}
+        <AnimatePresence>
+          {showScrollBottom && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: 10, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.9 }}
+              transition={SPRING_SNAPPY}
+              onClick={() => scrollToBottom("smooth")}
+              aria-label="Descendre aux derniers messages"
+              className="absolute bottom-3 left-1/2 z-10 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-border-subtle bg-surface-base/95 text-petrol shadow-level-2 backdrop-blur-md transition hover:border-primary hover:text-primary"
+            >
+              <ArrowDown className="h-4 w-4" />
+            </motion.button>
           )}
+        </AnimatePresence>
+      </div>
 
-          {/* Input Bar */}
-          <div className="border-t border-border-subtle bg-surface-base p-4 md:p-5">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              className="hidden"
-              onChange={handleFileSelect}
+      {/* Bottom Composer Dock (Always Fully Visible!) */}
+      <div className="shrink-0 border-t border-border-subtle bg-surface-base/95 px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl sm:px-4 sm:py-3">
+        <div className="mx-auto w-full max-w-3xl space-y-2">
+          {/* Attached File / PDF Extracting Chip */}
+          <AnimatePresence>
+            {(attachedFile || isExtractingPdf) && (
+              <motion.div
+                initial={{ opacity: 0, y: 6, height: 0 }}
+                animate={{ opacity: 1, y: 0, height: "auto" }}
+                exit={{ opacity: 0, y: 4, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-primary/25 bg-primary/[0.08] px-3 py-2 text-xs font-semibold text-primary">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {isExtractingPdf ? (
+                      <>
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                        <span className="truncate">Extraction du texte PDF…</span>
+                      </>
+                    ) : attachedFile?.type === "image" ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={attachedFile.base64}
+                          alt="Aperçu"
+                          className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-primary/20"
+                        />
+                        <span className="truncate">{attachedFile.name}</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileText className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{attachedFile?.name}</span>
+                      </>
+                    )}
+                  </div>
+                  {attachedFile && (
+                    <button
+                      type="button"
+                      onClick={() => setAttachedFile(null)}
+                      aria-label="Retirer la pièce jointe"
+                      className="rounded-full p-1 transition hover:bg-primary/15"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            className="hidden"
+            onChange={handleFileSelect}
+          />
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendPrompt(input);
+            }}
+            className="flex w-full items-end gap-1.5 rounded-[24px] border border-border-subtle bg-surface-canvas/70 p-1.5 transition focus-within:border-primary/60 focus-within:bg-surface-base focus-within:ring-2 focus-within:ring-primary/15 sm:gap-2 sm:p-2"
+          >
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isExtractingPdf}
+              aria-label="Joindre une image ou un PDF"
+              title="Joindre une image ou un PDF"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-petrol/65 transition hover:bg-surface-base hover:text-primary active:scale-95 disabled:opacity-50"
+            >
+              <Paperclip className="h-[18px] w-[18px]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleSocratic}
+              aria-label={socraticMode ? "Désactiver le mode Socratique" : "Activer le mode Socratique"}
+              title={socraticMode ? "Mode Socratique actif" : "Activer le mode Socratique"}
+              className={cn(
+                "hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 sm:flex",
+                socraticMode
+                  ? "bg-signature-gradient text-white shadow-ai-glow"
+                  : "text-secondary/80 hover:bg-secondary/10 hover:text-secondary"
+              )}
+            >
+              <Lightbulb className="h-[18px] w-[18px]" />
+            </button>
+
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && typeof window !== "undefined" && window.innerWidth >= 768) {
+                  e.preventDefault();
+                  sendPrompt(input);
+                }
+              }}
+              placeholder="Posez votre question…"
+              className="max-h-32 min-h-[36px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[16px] leading-[1.35] text-petrol outline-none placeholder:text-petrol/40 md:text-sm"
             />
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                sendPrompt(input);
-              }}
-              className="flex items-center gap-3"
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.92 }}
+              disabled={(!input.trim() && !attachedFile) || isTyping || isExtractingPdf}
+              aria-label="Envoyer le message"
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all sm:h-10 sm:w-10",
+                (!input.trim() && !attachedFile) || isTyping || isExtractingPdf
+                  ? "bg-petrol/10 text-petrol/35"
+                  : "bg-primary text-white shadow-level-1 hover:bg-primary-dark hover:shadow-level-2"
+              )}
             >
-              <button
-                type="button"
-                onClick={toggleSocratic}
-                title={socraticMode ? "Mode Socratique actif" : "Mode Direct actif"}
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-all",
-                  socraticMode
-                    ? "bg-signature-gradient text-white shadow-ai-glow"
-                    : "border border-border-subtle bg-surface-canvas text-secondary hover:border-secondary/40"
-                )}
-              >
-                <Lightbulb className="h-5 w-5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Joindre une image ou un PDF (Limites : 10 images / 5 PDF en Gratuit · 60 images / 30 PDF en Premium)"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-border-subtle bg-surface-canvas text-petrol/70 transition hover:border-primary/40 hover:text-primary"
-              >
-                <Paperclip className="h-5 w-5" />
-              </button>
-
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={`Posez votre question en ${selectedSubject} ou commentez le fichier joint…`}
-                className="h-12 flex-1 rounded-2xl border border-border-subtle bg-surface-canvas/50 px-4 text-xs md:text-sm font-medium text-petrol outline-none transition placeholder:text-petrol/40 focus:border-primary focus:bg-surface-base focus:ring-2 focus:ring-primary/15"
-              />
-
-              <IslandButton
-                type="submit"
-                variant="primary"
-                size="md"
-                disabled={(!input.trim() && !attachedFile) || isTyping}
-                icon={Send}
-              >
-                Envoyer
-              </IslandButton>
-            </form>
-          </div>
-        </DoubleBezelContainer>
+              {isTyping ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4 translate-x-[0.5px]" />
+              )}
+            </motion.button>
+          </form>
+        </div>
       </div>
 
       {/* History Drawer Modal */}
       <AnimatePresence>
         {historyOpen && (
           <div
-            className="fixed inset-0 z-[120] flex items-center justify-end p-0 md:p-4"
+            className="fixed inset-0 z-[130] flex items-center justify-center p-3 sm:justify-end sm:p-4"
             role="dialog"
             aria-modal="true"
+            aria-label="Historique des conversations"
           >
             <motion.div
               initial={{ opacity: 0 }}
@@ -694,24 +1055,24 @@ function MentorWorkspace() {
             />
 
             <motion.div
-              initial={{ opacity: 0, x: 50 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 50 }}
+              initial={{ opacity: 0, x: 40, scale: 0.98 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 40, scale: 0.98 }}
               transition={SPRING_SNAPPY}
-              className="relative z-10 h-full w-full max-w-md bg-surface-base p-6 shadow-level-3 md:h-[85vh] md:rounded-[2rem] flex flex-col"
+              className="relative z-10 flex h-[82dvh] w-full max-w-md flex-col rounded-[2rem] bg-surface-base p-5 shadow-level-3 sm:h-[88dvh] sm:p-6"
             >
               <div className="flex items-center justify-between border-b border-border-subtle pb-4">
                 <div className="flex items-center gap-2">
                   <History className="h-5 w-5 text-primary" />
-                  <h2 className="font-poppins text-lg font-bold text-petrol">
-                    Historique des conversations
+                  <h2 className="font-poppins text-base font-bold text-petrol sm:text-lg">
+                    Historique
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setHistoryOpen(false)}
                   aria-label="Fermer"
-                  className="rounded-full p-2 text-petrol/50 hover:bg-surface-canvas hover:text-petrol"
+                  className="rounded-full p-2 text-petrol/50 transition hover:bg-surface-canvas hover:text-petrol"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -728,23 +1089,16 @@ function MentorWorkspace() {
                 </IslandButton>
               </div>
 
-              <div className="flex-1 overflow-y-auto space-y-4 pr-1 scrollbar-hide">
-                {conversations.length > 0 ? (
-                  Object.entries(
-                    conversations.reduce((acc, conv) => {
-                      const subj = conv.domain || "Mon Domaine Profil";
-                      if (!acc[subj]) acc[subj] = [];
-                      acc[subj].push(conv);
-                      return acc;
-                    }, {} as Record<string, ChatConversation[]>)
-                  ).map(([subject, convs]) => (
+              <div className="flex-1 space-y-4 overflow-y-auto pr-1 scrollbar-hide">
+                {groupedConversations.length > 0 ? (
+                  groupedConversations.map(([subject, convs]) => (
                     <div key={subject} className="space-y-2">
                       <div className="sticky top-0 z-10 bg-surface-base py-1">
                         <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 font-poppins text-[10px] font-bold uppercase tracking-wider text-primary">
-                          📚 {subject} ({convs.length})
+                          {subject} ({convs.length})
                         </span>
                       </div>
-                      <div className="space-y-2 pl-1">
+                      <div className="space-y-2">
                         {convs.map((conv) => {
                           const active = conv.id === activeConvId;
                           return (
@@ -752,18 +1106,30 @@ function MentorWorkspace() {
                               key={conv.id}
                               onClick={() => handleSelectChat(conv)}
                               className={cn(
-                                "group relative flex items-center justify-between rounded-2xl border p-3.5 text-left transition cursor-pointer",
+                                "group relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border p-3.5 text-left transition",
                                 active
                                   ? "border-primary bg-primary/[0.08] shadow-level-1"
                                   : "border-border-subtle bg-surface-canvas/50 hover:border-primary/40 hover:bg-surface-canvas"
                               )}
                             >
-                              <div className="flex items-start gap-3 min-w-0 flex-1">
-                                <MessageSquare className={cn("mt-0.5 h-4 w-4 shrink-0", active ? "text-primary" : "text-petrol/40")} />
+                              <div className="flex min-w-0 flex-1 items-start gap-3">
+                                <MessageSquare
+                                  className={cn(
+                                    "mt-0.5 h-4 w-4 shrink-0",
+                                    active ? "text-primary" : "text-petrol/40"
+                                  )}
+                                />
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-bold text-petrol truncate">{conv.title}</p>
+                                  <p className="truncate text-xs font-bold text-petrol">
+                                    {conv.title}
+                                  </p>
                                   <p className="mt-0.5 text-[10px] font-semibold text-petrol/50">
-                                    {new Date(conv.updatedAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                                    {new Date(conv.updatedAt).toLocaleDateString("fr-FR", {
+                                      day: "numeric",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
                                   </p>
                                 </div>
                               </div>
@@ -771,8 +1137,9 @@ function MentorWorkspace() {
                               <button
                                 type="button"
                                 onClick={(e) => handleDeleteChat(e, conv.id)}
+                                aria-label="Supprimer la conversation"
                                 title="Supprimer la conversation"
-                                className="opacity-0 group-hover:opacity-100 rounded-lg p-1.5 text-petrol/40 hover:bg-red-500/10 hover:text-red-600 transition"
+                                className="rounded-lg p-1.5 text-petrol/45 opacity-100 transition hover:bg-red-500/10 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
@@ -792,7 +1159,7 @@ function MentorWorkspace() {
           </div>
         )}
       </AnimatePresence>
-    </PageTransition>
+    </div>
   );
 }
 
@@ -800,9 +1167,9 @@ export default function MentorPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto flex h-[calc(100dvh-118px)] max-w-4xl flex-col items-center justify-center">
-          <div className="skeleton-shimmer h-16 w-16 rounded-full" />
-          <p className="mt-4 text-xs font-semibold text-petrol/60">Chargement du Mentor IA…</p>
+        <div className="flex h-full w-full flex-col items-center justify-center">
+          <div className="skeleton-shimmer h-14 w-14 rounded-full" />
+          <p className="mt-3 text-xs font-semibold text-petrol/60">Chargement du Mentor IA…</p>
         </div>
       }
     >

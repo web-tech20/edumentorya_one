@@ -78,7 +78,10 @@ export const Sidebar = () => {
         onClick={() => setIsMobileOpen((prev) => !prev)}
         aria-label={isMobileOpen ? "Fermer le menu" : "Ouvrir le menu"}
         aria-expanded={isMobileOpen}
-        className="fixed left-4 top-3.5 z-[100] flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-full border border-border-subtle bg-surface-base/90 shadow-level-2 backdrop-blur-xl transition-transform active:scale-95 md:hidden"
+        className={cn(
+          "fixed left-3 z-[100] flex h-9 w-9 flex-col items-center justify-center gap-1.5 rounded-full border border-border-subtle bg-surface-base/90 shadow-level-2 backdrop-blur-xl transition-all active:scale-95 md:hidden",
+          pathname === "/mentor" || pathname?.startsWith("/mentor/") ? "top-2.5" : "top-3.5"
+        )}
       >
         <span
           className={cn(
